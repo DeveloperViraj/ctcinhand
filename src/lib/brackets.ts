@@ -21,6 +21,13 @@ export const LPA_BRACKETS = [
 
 export type Lpa = (typeof LPA_BRACKETS)[number];
 
+/**
+ * Brackets kept for readers (the index and "nearby salaries" still link them) but asked out of
+ * Google's index, so a young domain is judged on its most-searched pages. Keep in step with the
+ * sitemap filter in astro.config.mjs.
+ */
+export const UNINDEXED_BRACKETS: ReadonlySet<number> = new Set([7.5, 13.5, 14.5, 45, 60, 75, 100]);
+
 export const bracketSlug = (lpa: number) => `${String(lpa).replace('.', '-')}-lpa`;
 export const bracketPath = (lpa: number) => `/in-hand-salary/${bracketSlug(lpa)}`;
 export const bracketLabel = (lpa: number) => `${lpa} LPA`;

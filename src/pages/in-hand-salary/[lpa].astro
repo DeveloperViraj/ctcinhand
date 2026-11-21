@@ -16,6 +16,7 @@ import {
   lakhs,
   LPA_BRACKETS,
   neighbours,
+  UNINDEXED_BRACKETS,
 } from '../../lib/brackets';
 import { formatCompactRupees, formatNumber, formatRupees } from '../../lib/format';
 import { compareHike } from '../../lib/hike';
@@ -178,6 +179,7 @@ schema.push({
   schema={schema}
   datePublished={PUBLISHED}
   dateModified={UPDATED}
+  noindex={UNINDEXED_BRACKETS.has(lpa)}
 >
   <article>
     <header class="relative isolate overflow-x-clip">

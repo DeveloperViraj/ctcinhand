@@ -6,6 +6,8 @@ import icon from 'astro-icon';
 
 // Keep in sync with SITE.url in src/config/site.ts
 const SITE_URL = 'https://ctcsalarycalculator.com';
+// The sitemap's lastmod for every page.
+const CONTENT_UPDATED = '2026-11-21';
 
 // Unicode ranges copied from @fontsource-variable/geist/unicode.json
 const GEIST = '@fontsource-variable/geist/files';
@@ -95,7 +97,13 @@ export default defineConfig({
   integrations: [
     icon(),
     sitemap({
-      filter: (page) => !/\/(404|500|embed)$/.test(page),
+      // The second pattern is UNINDEXED_BRACKETS in src/lib/brackets.ts (noindex pages).
+      filter: (page) =>
+        !/\/(404|500|embed)$/.test(page) &&
+        !/\/in-hand-salary\/(7-5|13-5|14-5|45|60|75|100)-lpa$/.test(page),
+      // Every page changed on this date (author credit, sitemap trim). Move it whenever page
+      // content changes materially, so Google can trust it as a recrawl hint.
+      serialize: (item) => ({ ...item, lastmod: CONTENT_UPDATED }),
     }),
   ],
   vite: {
