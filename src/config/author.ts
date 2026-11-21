@@ -34,4 +34,23 @@ export interface Author {
   image?: string;
 }
 
-export const AUTHOR: Author | null = null;
+// Only what the owner agreed to publish: first name, role and GitHub. No employer, college,
+// LinkedIn, photo or contact details.
+export const AUTHOR: Author | null = {
+  name: 'Viraj',
+  slug: 'viraj',
+  role: 'Software developer; builds and maintains the site',
+  jobTitle: 'Software developer',
+  bio: [
+    `I'm a software developer in India. I built this site to show, line by line, how a CTC turns into the salary that reaches your bank account each month.`,
+    'I wrote the calculation engine and the guides with the help of AI coding tools, and I re-check the statutory rates against their official sources whenever the rules change.',
+    'The source code is public on GitHub, so anyone can see exactly how a number is worked out.',
+  ],
+  knowsAbout: [
+    'Salary structure in India',
+    'Income tax in India',
+    'Employees’ Provident Fund',
+    'Professional tax',
+  ],
+  sameAs: ['https://github.com/DeveloperViraj'],
+};
