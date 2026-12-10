@@ -1,0 +1,4 @@
+# Test-only overrides (config/ takes precedence over the main application.yml).
+ctc:
+  jwt:
+    secret: test-secret-for-unit-tests-only-not-for-production

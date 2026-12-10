@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: ctc-api
+  # Local development defaults (compose.yaml). Production overrides them with
+  # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ctc
+    username: ctc
+    password: ctc
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks the entities still match it.
+      ddl-auto: validate
+  jackson:
+    deserialization:
+      # Reject misspelt fields ("monthlyrent") instead of silently ignoring them.
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  # Behind Cloudflare: honour X-Forwarded-Proto so links and docs use https.
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /docs
+    operations-sorter: method
+    try-it-out-enabled: true
+  api-docs:
+    path: /v3/api-docs
+
+ctc:
+  jwt:
+    # Required, at least 32 characters. Set CTC_JWT_SECRET; the app will not start without it.
+    secret: ${CTC_JWT_SECRET:}
+    issuer: https://api.ctcsalarycalculator.com
+    ttl: 1h
+  rate-limit:
+    calculate:
+      requests: 60
+      per: 1m
+    public-read:
+      requests: 120
+      per: 1m
+    create-key:
+      requests: 5
+      per: 1h
+    token:
+      requests: 30
+      per: 1h
+  trust-cloudflare-ip: false

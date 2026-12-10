@@ -1,0 +1,320 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  CTC Salary Calculator API: one Graviton EC2 instance running the Docker image, RDS PostgreSQL,
+  ECR, secrets in Secrets Manager, and a GitHub Actions deploy role (OIDC, no stored AWS keys).
+  Delete the stack to remove everything.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: DeveloperViraj/ctcinhand
+    Description: The owner/repository whose main branch may deploy.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Your default VPC.
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets of that VPC, in different availability zones.
+  InstanceType:
+    Type: String
+    Default: t4g.micro
+    AllowedValues: [t4g.micro, t4g.small]
+  DatabaseClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues: [db.t4g.micro, db.t4g.small]
+  AlertEmail:
+    Type: String
+    Description: Where AWS Budgets sends cost alerts.
+  CreateGitHubOidcProvider:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Choose false only if this account already trusts token.actions.githubusercontent.com.
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, 'true']
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: ctc-api
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Keep the last 5 images",
+          "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":5},
+          "action":{"type":"expire"}}]}
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CTC API, HTTP in
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CTC API database, PostgreSQL from the API only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref AppSecurityGroup
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: CTC API database subnets
+      SubnetIds: !Ref SubnetIds
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: postgres
+      EngineVersion: '17'
+      DBInstanceClass: !Ref DatabaseClass
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: ctc
+      MasterUsername: ctc
+      # RDS generates the password and keeps it in Secrets Manager; nobody types or sees it.
+      ManageMasterUserPassword: true
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 1
+      DeleteAutomatedBackups: true
+      AutoMinorVersionUpgrade: true
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DatabaseSecurityGroup
+
+  JwtSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Signing key for the API's access tokens
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly
+      Policies:
+        - PolicyName: read-app-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref JwtSecret
+                  - !GetAtt Database.MasterUserSecret.SecretArn
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref InstanceRole
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}'
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Select [0, !Ref SubnetIds]
+      SecurityGroupIds:
+        - !Ref AppSecurityGroup
+      MetadataOptions:
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+      Tags:
+        - Key: Name
+          Value: ctc-api
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker
+          systemctl enable --now docker
+          # 1 GB of swap, so the JVM has headroom on a 1 GB instance.
+          dd if=/dev/zero of=/swapfile bs=1M count=1024
+          chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          mkdir -p /opt/ctc-api
+          cat > /opt/ctc-api/deploy.sh <<'SCRIPT'
+          #!/bin/bash
+          # Pulls an image from ECR and restarts the API with its secrets from Secrets Manager.
+          # Run by GitHub Actions through SSM Run Command: deploy.sh <image-uri>
+          set -euo pipefail
+          IMAGE="$1"
+          aws ecr get-login-password --region ${AWS::Region} \
+            | docker login --username AWS --password-stdin "${!IMAGE%%/*}"
+          docker pull "$IMAGE"
+          export DB_SECRET=$(aws secretsmanager get-secret-value --region ${AWS::Region} \
+            --secret-id '${Database.MasterUserSecret.SecretArn}' --query SecretString --output text)
+          export JWT_SECRET=$(aws secretsmanager get-secret-value --region ${AWS::Region} \
+            --secret-id '${JwtSecret}' --query SecretString --output text)
+          umask 077
+          python3 -c '
+          import json, os
+          db = json.loads(os.environ["DB_SECRET"])
+          print("SPRING_DATASOURCE_URL=jdbc:postgresql://${Database.Endpoint.Address}:${Database.Endpoint.Port}/ctc")
+          print("SPRING_DATASOURCE_USERNAME=" + db["username"])
+          print("SPRING_DATASOURCE_PASSWORD=" + db["password"])
+          print("CTC_JWT_SECRET=" + os.environ["JWT_SECRET"])
+          ' > /opt/ctc-api/app.env
+          docker rm -f ctc-api 2>/dev/null || true
+          docker run -d --name ctc-api --restart unless-stopped -p 80:8080 --memory 768m \
+            --env-file /opt/ctc-api/app.env --log-opt max-size=10m --log-opt max-file=3 "$IMAGE"
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost/actuator/health > /dev/null; then
+              echo "Healthy: $IMAGE"
+              docker image prune -af --filter until=24h > /dev/null || true
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Not healthy after two minutes:"
+          docker logs --tail 100 ctc-api
+          exit 1
+          SCRIPT
+          chmod 700 /opt/ctc-api/deploy.sh
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+        - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Assumed by GitHub Actions on the main branch to push and deploy the API
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:ref:refs/heads/main
+      Policies:
+        - PolicyName: push-and-deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+                  - !Sub arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: '*'
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: ctc-api-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 5
+          Unit: USD
+      NotificationsWithSubscribers:
+        # After credits: an email as soon as anything is actually charged, and when the month is
+        # forecast to go over the limit.
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 1
+            ThresholdType: ABSOLUTE_VALUE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  ApiUrl:
+    Description: The API, straight to the instance (http). Docs at /docs.
+    Value: !Sub http://${ElasticIp}
+  PublicIp:
+    Description: Point a proxied Cloudflare DNS record (api.ctcsalarycalculator.com) here for https.
+    Value: !Ref ElasticIp
+  AwsRegion:
+    Description: GitHub repository variable AWS_REGION
+    Value: !Ref AWS::Region
+  AwsRoleArn:
+    Description: GitHub repository variable AWS_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn
+  EcrRepository:
+    Description: GitHub repository variable ECR_REPOSITORY
+    Value: !Ref Repository
+  Ec2InstanceId:
+    Description: GitHub repository variable EC2_INSTANCE_ID
+    Value: !Ref Instance

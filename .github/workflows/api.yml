@@ -1,0 +1,143 @@
+name: API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - 'src/lib/tax/**'
+      - 'src/lib/reverse.ts'
+      - 'src/lib/city-options.ts'
+      - 'scripts/diff-fixtures.ts'
+      - 'scripts/ts-hooks.mjs'
+      - '.github/workflows/api.yml'
+  pull_request:
+    paths:
+      - 'api/**'
+      - 'src/lib/tax/**'
+      - 'src/lib/reverse.ts'
+      - 'src/lib/city-options.ts'
+      - 'scripts/diff-fixtures.ts'
+      - 'scripts/ts-hooks.mjs'
+      - '.github/workflows/api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (Java vs TypeScript on 10,000 salaries)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Run the TypeScript engine on 10,000 random salaries
+        run: node --import ./scripts/ts-hooks.mjs scripts/diff-fixtures.ts build/diff-fixtures.ndjson
+        env:
+          # A new set of salaries every run; the seed is printed so a failure can be replayed.
+          DIFF_SEED: ${{ github.run_id }}
+          DIFF_COUNT: 10000
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Unit, web, Testcontainers and differential tests
+        working-directory: api
+        run: ./mvnw -B verify -Ddiff.required=true
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: api/target/surefire-reports/
+          retention-days: 7
+
+  image:
+    name: Build image (deploy from main)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC: AWS trusts this workflow directly, so no AWS keys are stored
+    env:
+      # Deploys only from main, and only once the AWS stack's outputs are saved as repository
+      # variables (see api/README.md). Until then this job just proves the image builds.
+      DEPLOY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        if: env.DEPLOY != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: api
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Sign in to AWS
+        if: env.DEPLOY == 'true'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Sign in to ECR
+        if: env.DEPLOY == 'true'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push to ECR
+        if: env.DEPLOY == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: api
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy to EC2
+        if: env.DEPLOY == 'true'
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          # SSM Run Command: no SSH port or key. The instance's deploy script pulls the image,
+          # reads its secrets from Secrets Manager and waits for the health check.
+          command_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy ${GITHUB_SHA::7}" \
+            --parameters "commands=[\"/opt/ctc-api/deploy.sh $IMAGE\"]" \
+            --query Command.CommandId --output text)
+          for attempt in $(seq 1 60); do
+            status=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) sleep 5 ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          echo "Deploy status: $status"
+          test "$status" = Success

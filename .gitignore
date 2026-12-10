@@ -1,5 +1,9 @@
 # build output
 dist/
+# TypeScript results for the API's differential test (npm run diff:fixtures)
+build/
+# Java API build output
+api/target/
 # generated types
 .astro/
 

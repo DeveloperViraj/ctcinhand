@@ -1,0 +1,7 @@
+target/
+infra/
+*.md
+.mvn/
+mvnw
+mvnw.cmd
+compose.yaml

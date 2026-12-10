@@ -1,0 +1,129 @@
+# CTC Salary Calculator API
+
+The tax engine behind [ctcsalarycalculator.com](https://ctcsalarycalculator.com), ported to Java and
+served as a REST API: CTC to in-hand salary under both tax regimes, in-hand back to CTC, and the
+statutory rules for Tax Year 2026-27.
+
+Java 21 · Spring Boot 4 · Spring Security (JWT) · PostgreSQL + Flyway · OpenAPI · JUnit 5, Mockito,
+Testcontainers · Docker · AWS (EC2 Graviton, RDS, ECR, Secrets Manager) · GitHub Actions
+
+## Two engines, one answer
+
+The website's engine is TypeScript (`src/lib/tax/`); this one is a line-for-line Java port
+(`src/main/java/com/ctcsalarycalculator/engine/`). Every CI run checks that they agree:
+
+1. `scripts/diff-fixtures.ts` runs the TypeScript engine on **10,000 random salaries** with a new
+   seed each run, plus hand-picked edge cases and 250 in-hand-to-CTC searches. Every input and
+   result is written as one JSON line.
+2. `DifferentialTest` recomputes each one in Java and compares the whole result field by field:
+   amounts to within half a paisa, and every flag, notice and error message exactly.
+
+A single difference fails the build and names the field, so a rule change made in one engine and
+not the other can't ship. The test also checks that both sides accept the same state and city
+lists. To reproduce a CI failure locally, rerun with the seed it prints:
+
+```bash
+DIFF_SEED=<seed> npm run diff:fixtures
+cd api && ./mvnw test -Dtest=DifferentialTest
+```
+
+## Endpoints
+
+Interactive docs (Swagger UI) at `/docs`; the OpenAPI document at `/v3/api-docs`.
+
+| Method | Path                        | Auth   | What it does                                             |
+| ------ | --------------------------- | ------ | -------------------------------------------------------- |
+| POST   | `/api/v1/keys`              | none   | Create an API key (shown once; 5 per hour per address)   |
+| POST   | `/api/v1/auth/token`        | none   | Exchange the key for a one-hour access token (JWT)       |
+| POST   | `/api/v1/calculate`         | bearer | CTC to in-hand: full breakdown under both regimes        |
+| POST   | `/api/v1/reverse`           | bearer | In-hand to CTC: the smallest CTC that pays a target      |
+| POST   | `/api/v1/calculations`      | bearer | Calculate and save, for sharing by id                    |
+| GET    | `/api/v1/calculations/{id}` | none   | Read a saved calculation                                 |
+| GET    | `/api/v1/rules/2026-27`     | none   | Slabs, rebates, surcharge, PF, ESI, caps, states, cities |
+| GET    | `/actuator/health`          | none   | Health, including the database                           |
+
+```bash
+API=http://localhost:8080
+KEY=$(curl -s -X POST $API/api/v1/keys -H 'Content-Type: application/json' \
+  -d '{"label":"try it"}' | jq -r .apiKey)
+TOKEN=$(curl -s -X POST $API/api/v1/auth/token -H 'Content-Type: application/json' \
+  -d "{\"apiKey\":\"$KEY\"}" | jq -r .accessToken)
+curl -s -X POST $API/api/v1/calculate -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"ctc": 1800000, "stateCode": "MH", "city": "Mumbai"}' \
+  | jq '.regimes.new.monthlyTakeHome, .better'
+```
+
+Only `ctc` is required; everything else defaults to the website's Quick mode. Errors are
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details: 400 names each invalid field,
+422 means the salary structure doesn't add up (with the engine's reasons), 429 means a rate limit
+was hit (with `Retry-After`).
+
+## Run it locally
+
+With Docker: `docker compose up --build`, then open http://localhost:8080/docs.
+
+Without Docker: start PostgreSQL with a `ctc` database and user (password `ctc`), then
+`CTC_JWT_SECRET=<any 32+ characters> ./mvnw spring-boot:run`.
+
+## Tests
+
+```bash
+npm run diff:fixtures   # from the repo root: the TypeScript results for the differential test
+cd api && ./mvnw verify
+```
+
+| Suite                | What it covers                                                        |
+| -------------------- | --------------------------------------------------------------------- |
+| Engine unit tests    | Hand-worked tax, PF and professional tax figures, the in-hand solver  |
+| `DifferentialTest`   | Java vs TypeScript on 10,000 random salaries                          |
+| `ApiKeyServiceTest`  | Key hashing and checking (Mockito)                                    |
+| `TokenServiceTest`   | JWT round trip; expired, foreign-issuer and wrongly signed tokens     |
+| `ApiWebTest`         | Security, validation and error responses (MockMvc, real engine)       |
+| `ApiIntegrationTest` | The whole app on PostgreSQL in Docker (Testcontainers), rate limiting |
+
+The Testcontainers tests skip themselves on a machine without Docker and always run in CI.
+
+## Deploy to AWS
+
+`infra/aws.yml` is one CloudFormation stack: a Graviton (arm64) EC2 instance running the Docker
+image, RDS PostgreSQL in private networking, an ECR repository, two secrets in Secrets Manager
+(the database password is generated by RDS; nobody types or sees it), a monthly cost budget, and
+the role GitHub Actions uses to deploy. GitHub signs in with OIDC, so no AWS keys are stored
+anywhere, and deploys go through SSM Run Command, so there is no SSH port or key either.
+
+1. **AWS account.** New accounts get the Free plan: $100 of credits at sign-up and up to $100 more
+   for trying a few services, for up to six months
+   ([AWS](https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits)).
+   Pick the Mumbai region (ap-south-1).
+2. **Create the stack.** CloudFormation → Create stack → upload `infra/aws.yml`. Choose the default
+   VPC and two of its subnets, enter your email for cost alerts, tick the IAM acknowledgement and
+   create. It takes about ten minutes. Confirm the AWS Budgets email.
+3. **Connect GitHub.** Copy the stack's outputs into the repository's Settings → Secrets and
+   variables → Actions → **Variables** (not secrets; none of them are credentials):
+   `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
+4. **Deploy.** Actions → API → Run workflow on `main`. It tests, builds the arm64 image, pushes it
+   to ECR and restarts the container. The `ApiUrl` output plus `/docs` is the live API. Every later
+   push to `main` that touches the engine or the API deploys the same way.
+5. **HTTPS (optional, free).** In Cloudflare, add an `A` record `api` pointing to the `PublicIp`
+   output, proxied, and a Configuration Rule for `api.ctcsalarycalculator.com` with SSL set to
+   Flexible. The API is then at https://api.ctcsalarycalculator.com.
+
+**Cost.** At list prices the stack is roughly $25-30 a month, mostly the database. The Free plan's
+credits cover it for the whole plan. When the plan ends, AWS closes the account unless you upgrade,
+so record a short demo, then delete the stack (CloudFormation → Delete): that removes every
+resource, including the database and the images. If you upgrade instead, the budget emails you as
+soon as anything is actually charged.
+
+## Design notes
+
+- **Engine first.** The engine has no Spring or database code, just pure functions and records, so
+  the differential test exercises it directly and the web layer stays thin.
+- **API keys** are 256-bit random secrets. Only a SHA-256 hash is stored, compared in constant
+  time; the key is shown once. Keys are exchanged for one-hour HS256 JWTs, which Spring Security's
+  resource server checks for signature, expiry and issuer on every request.
+- **Rate limits** are Bucket4j token buckets, per key for calculations and per address for
+  everything public. They live in memory, which suits a single instance; more instances would need
+  a shared store such as Redis.
+- **Saved calculations** keep the input and a snapshot of the result as `jsonb`, so a shared link
+  keeps showing what was calculated even after the rules change for a new tax year.
+- Requests run on Java 21 virtual threads. Flyway owns the schema, and Hibernate only validates it.

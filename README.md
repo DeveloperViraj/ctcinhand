@@ -8,20 +8,28 @@ Everything runs in the browser. No backend, no database, no API keys, no analyti
 
 ## Commands
 
-| Command              | What it does                                                       |
-| -------------------- | ------------------------------------------------------------------ |
-| `npm run dev`        | Dev server on http://localhost:4321                                |
-| `npm run build`      | Static build into `dist/`                                          |
-| `npm run preview`    | Serve the built site locally                                       |
-| `npm test`           | Run the calculation test suite (Vitest)                            |
-| `npm run check`      | Astro + TypeScript type check                                      |
-| `npm run lint`       | ESLint                                                             |
-| `npm run format`     | Prettier, write mode                                               |
-| `npm run verify`     | Lint, format check, types, tests and build — run before deploying  |
-| `npm run lighthouse` | Build, serve and audit key pages; reports in `lighthouse-reports/` |
+| Command                 | What it does                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Dev server on http://localhost:4321                                                         |
+| `npm run build`         | Static build into `dist/`                                                                   |
+| `npm run preview`       | Serve the built site locally                                                                |
+| `npm test`              | Run the calculation test suite (Vitest)                                                     |
+| `npm run check`         | Astro + TypeScript type check                                                               |
+| `npm run lint`          | ESLint                                                                                      |
+| `npm run format`        | Prettier, write mode                                                                        |
+| `npm run verify`        | Lint, format check, types, tests and build — run before deploying                           |
+| `npm run lighthouse`    | Build, serve and audit key pages; reports in `lighthouse-reports/`                          |
+| `npm run diff:fixtures` | Run the engine on 10,000 random salaries for the Java API's differential test (Node 22.18+) |
 
 On Windows, if npm fails with `spawn cmd ENOENT`, the sandbox has stripped `ComSpec`; run
 `$env:ComSpec="C:\Windows\System32\cmd.exe"` first.
+
+## The Java API
+
+`api/` is the same engine ported to Java 21 and Spring Boot, served as a REST API with JWT keys,
+PostgreSQL and OpenAPI docs, and deployed to AWS from GitHub Actions. On every change, CI runs both
+engines on 10,000 random salaries and fails if they differ by even a paisa. See
+[api/README.md](api/README.md).
 
 ## Deploying to Cloudflare Pages
 
