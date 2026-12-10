@@ -1,17 +1,8 @@
 name: API
 
+# Tests run on every branch that touches either engine; only main deploys (see the image job).
 on:
   push:
-    branches: [main]
-    paths:
-      - 'api/**'
-      - 'src/lib/tax/**'
-      - 'src/lib/reverse.ts'
-      - 'src/lib/city-options.ts'
-      - 'scripts/diff-fixtures.ts'
-      - 'scripts/ts-hooks.mjs'
-      - '.github/workflows/api.yml'
-  pull_request:
     paths:
       - 'api/**'
       - 'src/lib/tax/**'
