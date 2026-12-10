@@ -16,8 +16,8 @@ import org.springframework.validation.annotation.Validated;
  * Settings under {@code ctc.*}. The app refuses to start without a JWT secret of at least 32
  * characters, so a deployment can never fall back to a guessable key.
  *
- * @param trustCloudflareIp read the client IP from Cloudflare's CF-Connecting-IP header; turn on
- *     only when every request arrives through Cloudflare, or clients can spoof it
+ * @param trustCloudflareIp take the client IP from Cloudflare's CF-Connecting-IP header when a
+ *     request comes from one of Cloudflare's own addresses (never from anyone else's)
  */
 @Validated
 @ConfigurationProperties("ctc")

@@ -65,4 +65,6 @@ ctc:
     token:
       requests: 30
       per: 1h
-  trust-cloudflare-ip: false
+  # Behind Cloudflare, rate-limit by the visitor's address rather than Cloudflare's. The header is
+  # only believed on requests from Cloudflare's published ranges, so it cannot be spoofed.
+  trust-cloudflare-ip: true

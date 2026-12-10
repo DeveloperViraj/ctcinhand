@@ -123,11 +123,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
   }
 
   private String clientIp(HttpServletRequest request) {
-    String cloudflare = request.getHeader("CF-Connecting-IP");
-    if (properties.trustCloudflareIp() && cloudflare != null && !cloudflare.isBlank()) {
-      return cloudflare.trim();
-    }
-    return request.getRemoteAddr();
+    return ClientAddress.of(request, properties.trustCloudflareIp());
   }
 
   private static String describe(Duration per) {
