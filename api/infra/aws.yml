@@ -5,10 +5,13 @@ Description: >-
   Delete the stack to remove everything.
 
 Parameters:
-  GitHubRepository:
+  GitHubSubject:
     Type: String
-    Default: DeveloperViraj/ctcinhand
-    Description: The owner/repository whose main branch may deploy.
+    Default: repo:DeveloperViraj@203398049/ctcinhand@1413514178
+    Description: >-
+      The repository whose main branch may deploy, as GitHub's OIDC token names it (with the owner
+      and repository IDs). Find yours with: gh api repos/OWNER/REPO/actions/oidc/customization/sub
+      (the sub_claim_prefix field).
   VpcId:
     Type: AWS::EC2::VPC::Id
     Description: Your default VPC.
@@ -243,7 +246,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub: !Sub ${GitHubSubject}:ref:refs/heads/main
       Policies:
         - PolicyName: push-and-deploy
           PolicyDocument:

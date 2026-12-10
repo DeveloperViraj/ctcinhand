@@ -99,7 +99,9 @@ anywhere, and deploys go through SSM Run Command, so there is no SSH port or key
 2. **Create the stack.** CloudFormation → Create stack → upload `infra/aws.yml`. Name it `ctc-api`,
    choose the default VPC and two of its subnets in different availability zones, enter your email
    for cost alerts, leave the stack options as they are, tick the IAM acknowledgement and submit.
-   It takes 10-15 minutes, mostly the database.
+   It takes 10-15 minutes, mostly the database. `GitHubSubject` must match how GitHub's OIDC token
+   names the repository, which now includes the owner and repository IDs; for a fork, get it from
+   `gh api repos/OWNER/REPO/actions/oidc/customization/sub` (`sub_claim_prefix`).
 3. **Connect GitHub.** Copy the stack's outputs into the repository's Settings → Secrets and
    variables → Actions → **Variables** (not secrets; none of them are credentials):
    `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.

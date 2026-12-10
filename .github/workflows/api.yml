@@ -68,9 +68,10 @@ jobs:
       contents: read
       id-token: write # GitHub OIDC: AWS trusts this workflow directly, so no AWS keys are stored
     env:
-      # Deploys only from main, and only once the AWS stack's outputs are saved as repository
-      # variables (see api/README.md). Until then this job just proves the image builds.
-      DEPLOY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != '' }}
+      # Deploys only from main (on a push, or when run by hand), and only once the AWS stack's
+      # outputs are saved as repository variables (see api/README.md). Until then this job just
+      # proves the image builds.
+      DEPLOY: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
