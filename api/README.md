@@ -94,10 +94,12 @@ anywhere, and deploys go through SSM Run Command, so there is no SSH port or key
 1. **AWS account.** New accounts get the Free plan: $100 of credits at sign-up and up to $100 more
    for trying a few services, for up to six months
    ([AWS](https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits)).
-   Pick the Mumbai region (ap-south-1).
-2. **Create the stack.** CloudFormation → Create stack → upload `infra/aws.yml`. Choose the default
-   VPC and two of its subnets, enter your email for cost alerts, tick the IAM acknowledgement and
-   create. It takes about ten minutes. Confirm the AWS Budgets email.
+   Choose the Free plan, not the paid one. The Free plan assigns the account a single region (this
+   one runs in Sydney, ap-southeast-2); other regions need the paid plan. Any region works.
+2. **Create the stack.** CloudFormation → Create stack → upload `infra/aws.yml`. Name it `ctc-api`,
+   choose the default VPC and two of its subnets in different availability zones, enter your email
+   for cost alerts, leave the stack options as they are, tick the IAM acknowledgement and submit.
+   It takes 10-15 minutes, mostly the database.
 3. **Connect GitHub.** Copy the stack's outputs into the repository's Settings → Secrets and
    variables → Actions → **Variables** (not secrets; none of them are credentials):
    `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
