@@ -117,14 +117,16 @@ jobs:
           INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
         run: |
           # SSM Run Command: no SSH port or key. The instance's deploy script pulls the image,
-          # reads its secrets from Secrets Manager and waits for the health check.
+          # reads its secrets from Secrets Manager and waits for the health check. The password
+          # refresh goes first, so every deploy also exercises it.
+          refresh=$(base64 -w0 api/infra/install-password-refresh.sh)
           command_id=$(aws ssm send-command \
             --instance-ids "$INSTANCE_ID" \
             --document-name AWS-RunShellScript \
             --comment "Deploy ${GITHUB_SHA::7}" \
-            --parameters "commands=[\"/opt/ctc-api/deploy.sh $IMAGE\"]" \
+            --parameters "commands=[\"set -e\",\"echo $refresh | base64 -d | bash\",\"/opt/ctc-api/refresh-password.sh\",\"flock -w 300 /run/ctc-api.lock /opt/ctc-api/deploy.sh $IMAGE\"]" \
             --query Command.CommandId --output text)
-          for attempt in $(seq 1 60); do
+          for attempt in $(seq 1 100); do
             status=$(aws ssm get-command-invocation --command-id "$command_id" \
               --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
             case "$status" in Pending|InProgress|Delayed) sleep 5 ;; *) break ;; esac
