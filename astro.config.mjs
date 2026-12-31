@@ -3,6 +3,7 @@ import { defineConfig, fontProviders } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import sitemap from '@astrojs/sitemap';
 import icon from 'astro-icon';
+import { INDEXED_SALARIES } from './src/config/indexed-salaries.mjs';
 
 // Keep in sync with SITE.url in src/config/site.ts
 const SITE_URL = 'https://ctcsalarycalculator.com';
@@ -97,10 +98,12 @@ export default defineConfig({
   integrations: [
     icon(),
     sitemap({
-      // The second pattern is UNINDEXED_BRACKETS in src/lib/brackets.ts (noindex pages).
-      filter: (page) =>
-        !/\/(404|500|embed)$/.test(page) &&
-        !/\/in-hand-salary\/(7-5|13-5|14-5|45|60|75|100)-lpa$/.test(page),
+      // Pages that carry noindex stay out of the sitemap too.
+      filter: (page) => {
+        const salary = /\/in-hand-salary\/([\d-]+)-lpa$/.exec(page)?.[1];
+        if (salary) return INDEXED_SALARIES.includes(Number(salary.replace('-', '.')));
+        return !/\/(404|500|embed)$/.test(page);
+      },
       // Every page changed on this date (author credit, sitemap trim). Move it whenever page
       // content changes materially, so Google can trust it as a recrawl hint.
       serialize: (item) => ({ ...item, lastmod: CONTENT_UPDATED }),

@@ -7,6 +7,7 @@
  * full Basic would cost.
  */
 
+import { INDEXED_SALARIES } from '../config/indexed-salaries.mjs';
 import { breakEven, rentToBreakEven, type BreakEven, type RentBreakEven } from './tax/break-even';
 import { calculate, type CalculationResult, type CalculatorInput } from './tax/calculate';
 import { DEFAULT_INPUT } from './tax/defaults';
@@ -21,16 +22,11 @@ export const LPA_BRACKETS = [
 
 export type Lpa = (typeof LPA_BRACKETS)[number];
 
-/**
- * Brackets kept for readers (the index and "nearby salaries" still link them) but asked out of
- * Google's index, so a young domain is judged on its most-searched pages. Keep in step with the
- * sitemap filter in astro.config.mjs.
- */
-export const UNINDEXED_BRACKETS: ReadonlySet<number> = new Set([7.5, 13.5, 14.5, 45, 60, 75, 100]);
-
 export const bracketSlug = (lpa: number) => `${String(lpa).replace('.', '-')}-lpa`;
 export const bracketPath = (lpa: number) => `/in-hand-salary/${bracketSlug(lpa)}`;
 export const bracketLabel = (lpa: number) => `${lpa} LPA`;
+/** Whether Google is offered this page; the list and the reason are in the config file. */
+export const isIndexed = (lpa: number) => INDEXED_SALARIES.includes(lpa);
 export const lakhs = (lpa: number) => Math.round(lpa * 1_00_000);
 
 /** The calculator's quick-mode defaults at this CTC. */
