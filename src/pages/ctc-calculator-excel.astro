@@ -1,0 +1,227 @@
+---
+/**
+ * The downloadable CTC calculator, and a short set of formulas to paste into a blank sheet. The
+ * preview is read out of the workbook itself and the formula results are worked out from the
+ * formulas shown, so neither can drift from what people get.
+ */
+import { Icon } from 'astro-icon/components';
+import DocLayout from '../layouts/DocLayout.astro';
+import { SITE } from '../config/site';
+import {
+  buildCalculatorWorkbook,
+  CALCULATOR_FILE,
+  LIST_ROWS,
+} from '../lib/excel/calculator-workbook';
+import { evaluator } from '../lib/excel/evaluate';
+import { asPaste, formulaRows } from '../lib/excel/formula-sheet';
+import { formatCompactRupees, formatRupees } from '../lib/format';
+import { DEFAULT_INPUT } from '../lib/tax/defaults';
+
+const read = evaluator(buildCalculatorWorkbook());
+const preview = Array.from({ length: 10 }, (_, i) => {
+  const row = 6 + i;
+  return {
+    label: read('Calculator', `E${row}`) as string,
+    month: read('Calculator', `F${row}`) as number,
+    year: read('Calculator', `G${row}`) as number,
+    strong: [9, 14, 15].includes(row),
+  };
+});
+const example = formatCompactRupees(DEFAULT_INPUT.ctc);
+const rows = formulaRows();
+const paste = asPaste(rows);
+const file = `/${CALCULATOR_FILE}`;
+---
+
+<DocLayout
+  title="CTC calculator in Excel: free salary breakup sheet"
+  description={`A free Excel sheet that turns a CTC into a salary breakup and in-hand pay for ${SITE.shortYearLabel}, with live formulas you can read and change. No sign-up, no macros.`}
+  updated="2027-01-01"
+  ogImage="ctc-calculator-excel"
+  about={['CTC calculator', 'Salary breakup format in Excel', 'In-hand salary']}
+  deva="वेतन"
+>
+  <div class="not-prose flex flex-wrap items-center gap-x-5 gap-y-3">
+    <a href={file} download={CALCULATOR_FILE} class="btn btn-primary btn-lg">
+      <Icon name="lucide:download" class="size-5" aria-hidden="true" />
+      Download the Excel file
+    </a>
+    <p class="text-sm text-ink-3">.xlsx, about 55 KB, {SITE.shortYearLabel} rates</p>
+  </div>
+  <p>
+    Type a CTC, pick your state, and the sheet works out Basic, HRA, special allowance, PF, ESI,
+    professional tax, income tax and the in-hand salary, by the month and by the year. It compares
+    the new and old tax regimes for you. The rates are the ones this site uses, and the sheet is
+    tested against the <a href="/">online calculator</a> on hundreds of salaries.
+  </p>
+
+  <h2>What the sheet shows</h2>
+  <p>
+    This is its answer for a CTC of {example} in Karnataka, with Basic at half of CTC and PF
+    averaged over this year's two wage ceilings.
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Component</th>
+          <th scope="col">Per month</th>
+          <th scope="col">Per year</th>
+        </tr>
+      </thead>
+      <tbody>
+        {preview.map((r) => (
+          <tr class:list={[r.strong && 'font-semibold text-ink']}>
+            <td>{r.label}</td>
+            <td>{formatRupees(r.month)}</td>
+            <td>{formatRupees(r.year)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>What is in the file</h2>
+  <ul>
+    <li>
+      <strong>Calculator:</strong> one salary. Fill in the yellow cells on the left and read the
+      breakup on the right.
+    </li>
+    <li>
+      <strong>Salary list:</strong> up to {LIST_ROWS} people at once. Paste names and CTCs over the
+      examples and each row gets its own breakup, employer cost and in-hand pay under the new
+      regime. Everyone shares the percentages, PF choice and state set on the Calculator sheet.
+    </li>
+    <li>
+      <strong>Workings:</strong> every step in between, one per row, with the reason next to it.
+    </li>
+    <li>
+      <strong>Rates:</strong> the tax slabs, PF and ESI limits, and professional tax by state
+      (Meghalaya and the smaller towns of Tamil Nadu need your own figure). Change an amount here
+      and the calculations follow.
+    </li>
+  </ul>
+
+  <h2>How to use it</h2>
+  <ol>
+    <li>
+      Open the file. If Excel shows a yellow Protected View bar, press{' '}
+      <strong>Enable Editing</strong> so that you can type in it.
+    </li>
+    <li>
+      Type the CTC from the offer letter in the first yellow cell. Leave out a joining bonus or any
+      other one-time payment.
+    </li>
+    <li>
+      Set Basic and HRA as percentages. Half of CTC as Basic, and half of Basic as HRA, is a common
+      structure since the <a href="/labour-code-wages">Labour Code wage rule</a>.
+    </li>
+    <li>
+      Choose how PF is worked out. The usual choice is the wage ceiling. For a job that starts now,
+      pick the ₹25,000 option; the first one averages this year's{' '}
+      <a href="/provident-fund">change of ceiling</a>.
+    </li>
+    <li>
+      Enter variable pay as a percentage of CTC, and say whether employer PF and gratuity are inside
+      the CTC. The salary annexure in the offer letter shows all three.
+    </li>
+    <li>Pick your state. If you plan to use the old regime, fill in rent and investments too.</li>
+  </ol>
+  <p>
+    There are no macros, and it uses only functions that Google Sheets and LibreOffice also have. In
+    Google Sheets, open a blank sheet, choose File, then Import, and upload the file. Pick “Replace
+    spreadsheet” when it asks where to put it.
+  </p>
+
+  <h2>How to calculate CTC in Excel with formulas</h2>
+  <p>
+    To build your own, these {rows.length} rows are enough for a CTC between about ₹5 lakh and ₹52
+    lakh in the new regime. Press the button, click cell A1 of a blank sheet and paste. Then change
+    the CTC in B1.
+  </p>
+  <p>
+    <button type="button" class="btn btn-secondary" data-copy-formulas data-text={paste}>
+      <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+      <span data-copy-label aria-live="polite">
+        Copy all the formulas
+      </span>
+    </button>
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Row</th>
+          <th scope="col">Column A</th>
+          <th scope="col">Column B</th>
+          <th scope="col">Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr>
+            <td>{i + 1}</td>
+            <td>{r.label}</td>
+            <td class="min-w-52">
+              <code class="[overflow-wrap:anywhere]">{r.entry}</code>
+            </td>
+            <td>{formatRupees(r.value)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The short version assumes Basic at half of CTC or more, no variable pay, and employer PF and
+    gratuity inside the CTC. Up to a CTC of ₹5.04 lakh,{' '}
+    <abbr title="Employees' State Insurance">ESI</abbr> applies too, and it is not in these rows. PF
+    is on the ₹25,000 ceiling for all twelve months, so the in-hand is a little lower than in the
+    first table on this page. Professional tax is Karnataka's;{' '}
+    <a href="/professional-tax">find your state's</a>. The download handles everything outside those
+    limits.
+  </p>
+
+  <h2>Questions</h2>
+  <h3>Why is my payslip different?</h3>
+  <p>
+    Often because of PF. The first PF option shows the average for the year, up to ₹2,447 a month,
+    while payslips show up to ₹1,800 before September and up to ₹3,000 from October. After that,
+    look for variable pay, other percentages, PF on full wages, and gratuity or employer PF kept
+    outside the CTC. Each of those is a yellow cell, so match them to your offer letter.
+  </p>
+  <h3>Can I share it or use it at work?</h3>
+  <p>
+    Yes. Change it, rename it and send it to your team or your candidates. If it helps, a link to
+    this page lets the next person get the current year's version.
+  </p>
+  <h3>Will it still be right next year?</h3>
+  <p>
+    It is for {SITE.taxYearLabel}, which ends on 31 March 2027. The Union Budget usually changes
+    something for the next year, so download it again after that. From April 2027 also pick the
+    ₹25,000 PF option, because the first one averages this year's two ceilings.
+  </p>
+  <p>
+    <a href={file} download={CALCULATOR_FILE}>
+      Download the CTC calculator for Excel
+    </a>
+    , or use the <a href="/">online calculator</a>, which also makes a PDF. Going the other way? The{' '}
+    <a href="/in-hand-to-ctc-calculator">in-hand to CTC calculator</a> finds the CTC for the monthly
+    pay you want.
+  </p>
+</DocLayout>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('[data-copy-formulas]');
+  const label = button?.querySelector('[data-copy-label]');
+  button?.addEventListener('click', async () => {
+    if (!label) return;
+    const text = button.dataset.text ?? '';
+    try {
+      await navigator.clipboard.writeText(text);
+      label.textContent = 'Copied. Now paste it in cell A1';
+    } catch {
+      label.textContent = 'Could not copy. Type them from the table below';
+    }
+    window.setTimeout(() => (label.textContent = 'Copy all the formulas'), 4000);
+  });
+</script>

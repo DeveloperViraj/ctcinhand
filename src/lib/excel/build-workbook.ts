@@ -13,68 +13,13 @@ import { formatCompactRupees, formatMonthYear, formatRupees } from '../format';
 import { detailLedgers, REGIME_LABEL } from '../ledgers';
 import type { CalculationResult } from '../tax/calculate';
 import { STATES } from '../tax/professional-tax';
+import { box, captions, FONT, LINK, NOTE, put, RESULT, thin, title } from './sheet-style';
 
 export interface WorkbookOptions {
   /** Link back to this exact calculation. */
   shareUrl?: string;
   /** When the workbook was prepared. Defaults to now; tests pin it. */
   generatedOn?: Date;
-}
-
-/* Style ------------------------------------------------------------------------------------- */
-
-const FONT = 'Arial';
-const BLACK = 'FF000000';
-/** Column captions. */
-const HEADER = 'FFF9CB9C';
-/** The figure you keep. */
-const RESULT = 'FFFFF2CC';
-const NOTE = 'FF444444';
-const LINK = 'FF1155CC';
-
-/** Indian digit grouping (12,34,567) whatever the reader's locale: Excel has no lakh format. */
-export const INDIAN = '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0';
-
-type Edge = Partial<ExcelJS.Border>;
-const thin: Edge = { style: 'thin', color: { argb: BLACK } };
-const medium: Edge = { style: 'medium', color: { argb: BLACK } };
-const box = (edge: Edge): Partial<ExcelJS.Borders> => ({
-  top: edge,
-  left: edge,
-  bottom: edge,
-  right: edge,
-});
-
-interface CellStyle {
-  bold?: boolean;
-  size?: number;
-  color?: string;
-  fill?: string;
-  align?: 'left' | 'center' | 'right';
-  border?: Partial<ExcelJS.Borders>;
-  wrap?: boolean;
-}
-
-function put(
-  ws: ExcelJS.Worksheet,
-  ref: string,
-  value: ExcelJS.CellValue,
-  { bold = false, size = 10, color = BLACK, fill, align = 'left', border, wrap = false }: CellStyle,
-): ExcelJS.Cell {
-  const cell = ws.getCell(ref);
-  cell.value = value;
-  cell.font = { name: FONT, size, bold, color: { argb: color } };
-  if (fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } };
-  if (border) cell.border = border;
-  if (typeof value === 'number' || (value && typeof value === 'object' && 'formula' in value))
-    cell.numFmt = INDIAN;
-  cell.alignment = {
-    vertical: 'middle',
-    horizontal: align,
-    wrapText: wrap,
-    indent: align === 'center' || wrap ? 0 : 1,
-  };
-  return cell;
 }
 
 /** Engine notes write "Rs" for outputs without the glyph; Arial has the rupee sign. */
@@ -84,26 +29,6 @@ const listOf = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 /* Tables ------------------------------------------------------------------------------------ */
-
-/** A table's title: bold, centred across B:D, in a heavier box, as in a hand-made sheet. */
-function title(ws: ExcelJS.Worksheet, row: number, text: string) {
-  ws.mergeCells(`B${row}:D${row}`);
-  put(ws, `B${row}`, text, { bold: true, size: 11, align: 'center' });
-  for (const c of ['B', 'C', 'D']) ws.getCell(`${c}${row}`).border = box(medium);
-  ws.getRow(row).height = 24;
-}
-
-function captions(ws: ExcelJS.Worksheet, row: number, labels: [string, string, string]) {
-  labels.forEach((label, i) =>
-    put(ws, `${'BCD'[i]}${row}`, label, {
-      bold: true,
-      fill: HEADER,
-      align: 'center',
-      border: box(thin),
-    }),
-  );
-  ws.getRow(row).height = 21;
-}
 
 type Amount = number | ExcelJS.CellFormulaValue;
 

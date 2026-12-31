@@ -5,11 +5,11 @@ import { formatMonthYear } from '../lib/format';
 import { authorPath } from '../lib/seo';
 import Logo from './Logo.astro';
 import SupportLink from './SupportLink.astro';
-import { TOOLS } from '../lib/tools';
+import { EXCEL_TOOL, TOOLS } from '../lib/tools';
 
 const verified = formatMonthYear(SITE.ratesVerifiedOn);
 const groups = [
-  { label: 'Tools', links: TOOLS.map((t) => ({ href: t.href, label: t.label })) },
+  { label: 'Tools', links: [...TOOLS, EXCEL_TOOL].map((t) => ({ href: t.href, label: t.label })) },
   {
     label: 'Guides',
     links: [

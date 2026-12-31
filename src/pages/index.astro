@@ -6,7 +6,7 @@ import { SITE } from '../config/site';
 import { bracketLabel, bracketPath, lakhs } from '../lib/brackets';
 import { labourCodeData } from '../lib/explainers';
 import { formatMonthYear, formatRupees } from '../lib/format';
-import { TOOLS } from '../lib/tools';
+import { EXCEL_TOOL, TOOLS } from '../lib/tools';
 import { describePtPattern } from '../lib/pt-pattern';
 import { calculate } from '../lib/tax/calculate';
 import { DEFAULT_INPUT } from '../lib/tax/defaults';
@@ -268,6 +268,32 @@ const schema = [
         </li>
       ))}
     </ul>
+    <a
+      href={EXCEL_TOOL.href}
+      class="tile group mt-4 flex flex-col gap-4 p-6 no-underline sm:flex-row sm:items-center sm:p-7"
+    >
+      <span class="tool-icon shrink-0" aria-hidden="true">
+        <Icon name={EXCEL_TOOL.icon} class="size-5" />
+      </span>
+      <span class="flex-1">
+        <span class="flex items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+          {EXCEL_TOOL.label}
+          {EXCEL_TOOL.isNew && <span class="badge-dot">New</span>}
+        </span>
+        <span class="mt-1 block text-ink-2">
+          Download it once and use it offline: live formulas, both tax regimes, and a sheet that
+          works out up to 100 people at a time.
+        </span>
+      </span>
+      <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-ink">
+        Open
+        <Icon
+          name="lucide:arrow-right"
+          class="size-4 transition-transform group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
+      </span>
+    </a>
   </section>
 
   <div class="divider-kolam mx-auto mt-24 max-w-3xl" aria-hidden="true"></div>

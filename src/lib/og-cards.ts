@@ -36,6 +36,10 @@ export function allOgCards(): OgCard[] {
       slug: 'salary-hike-calculator',
       title: 'Salary hike calculator: what your raise adds in hand',
     },
+    {
+      slug: 'ctc-calculator-excel',
+      title: 'CTC calculator in Excel: a free sheet with live formulas',
+    },
     { slug: 'compare-offers', title: 'Compare two job offers: which pays more in hand' },
     {
       slug: 'in-hand-to-ctc-calculator',

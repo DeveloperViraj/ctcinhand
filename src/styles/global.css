@@ -1034,7 +1034,7 @@
     color: var(--color-ink);
     font-weight: 600;
   }
-  .prose-doc a {
+  .prose-doc a:where(:not(.btn)) {
     color: var(--color-accent-ink);
     font-weight: 500;
     text-decoration: underline;
@@ -1118,7 +1118,7 @@
     margin-block: 2em;
   }
   /* Charts and card grids inside an article keep their own styling. */
-  .prose-doc .not-prose a {
+  .prose-doc .not-prose a:where(:not(.btn)) {
     color: inherit;
     font-weight: inherit;
     text-decoration: none;

@@ -37,3 +37,12 @@ export const TOOLS: Tool[] = [
     isNew: false,
   },
 ];
+
+/** The downloadable workbook: listed with the tools, but it has its own band on the home page. */
+export const EXCEL_TOOL: Tool = {
+  href: '/ctc-calculator-excel',
+  label: 'CTC calculator in Excel',
+  text: 'A free sheet with live formulas, for one salary or a list',
+  icon: 'lucide:file-spreadsheet',
+  isNew: true,
+};

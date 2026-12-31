@@ -7,8 +7,12 @@ import { INDEXED_SALARIES } from './src/config/indexed-salaries.mjs';
 
 // Keep in sync with SITE.url in src/config/site.ts
 const SITE_URL = 'https://ctcsalarycalculator.com';
-// The sitemap's lastmod for every page.
+// The sitemap's lastmod: the date for every page, then the pages changed since.
 const CONTENT_UPDATED = '2026-11-21';
+const UPDATED_SINCE = new Map([
+  ['/', '2027-01-01'],
+  ['/ctc-calculator-excel', '2027-01-01'],
+]);
 
 // Unicode ranges copied from @fontsource-variable/geist/unicode.json
 const GEIST = '@fontsource-variable/geist/files';
@@ -106,7 +110,10 @@ export default defineConfig({
       },
       // Every page changed on this date (author credit, sitemap trim). Move it whenever page
       // content changes materially, so Google can trust it as a recrawl hint.
-      serialize: (item) => ({ ...item, lastmod: CONTENT_UPDATED }),
+      serialize: (item) => ({
+        ...item,
+        lastmod: UPDATED_SINCE.get(new URL(item.url).pathname) ?? CONTENT_UPDATED,
+      }),
     }),
   ],
   vite: {

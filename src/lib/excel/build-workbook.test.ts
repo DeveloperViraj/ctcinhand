@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
 import { exportFileName } from '../export-data';
 import { calculate, type CalculatorInput } from '../tax/calculate';
 import { DEFAULT_INPUT } from '../tax/defaults';
-import { buildWorkbook, INDIAN } from './build-workbook';
+import { buildWorkbook } from './build-workbook';
+import { INDIAN } from './sheet-style';
 
 const sampleDir = process.env.PDF_SAMPLE_DIR ?? join(tmpdir(), 'ctc-xlsx-samples');
 const preparedOn = new Date(2026, 9, 17);
