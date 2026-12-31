@@ -2,7 +2,7 @@
 import { Icon } from 'astro-icon/components';
 import { SITE } from '../config/site';
 import { pagePath } from '../lib/seo';
-import { EXCEL_TOOL, TOOLS } from '../lib/tools';
+import { MORE_TOOLS, TOOLS } from '../lib/tools';
 import ThemeToggle from './ThemeToggle.astro';
 import Logo from './Logo.astro';
 
@@ -13,7 +13,7 @@ const nav = [
   { href: '/old-vs-new-tax-regime', label: 'Old vs new' },
   { href: '/how-it-works', label: 'How it works', wide: true },
 ];
-const tools = [...TOOLS, EXCEL_TOOL];
+const tools = [...TOOLS, ...MORE_TOOLS];
 // The phone menu has room for the guides as well.
 const more = [
   { href: '/ctc-vs-in-hand-salary', label: 'CTC vs in-hand' },

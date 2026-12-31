@@ -13,6 +13,8 @@ const UPDATED_SINCE = new Map([
   ['/', '2027-01-01'],
   ['/ctc-calculator-excel', '2027-01-01'],
   ['/fresher-in-hand-salary', '2027-01-01'],
+  ['/full-and-final-settlement-calculator', '2027-01-01'],
+  ['/gratuity-calculator', '2027-01-01'],
   ['/in-hand-salary', '2027-01-01'],
 ]);
 

@@ -37,6 +37,10 @@ export function allOgCards(): OgCard[] {
       title: 'Salary hike calculator: what your raise adds in hand',
     },
     {
+      slug: 'full-and-final-settlement-calculator',
+      title: 'Full and final settlement: what you should get, item by item',
+    },
+    {
       slug: 'fresher-in-hand-salary',
       title: 'Fresher in-hand salary: TCS, Infosys, Wipro and more',
     },

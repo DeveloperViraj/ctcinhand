@@ -1,0 +1,333 @@
+---
+/**
+ * Full and final settlement: a calculator for what is due on leaving a job, then when it must be
+ * paid, how leave and notice are priced, and what is taxed. Examples come from the same code.
+ */
+import DocLayout from '../layouts/DocLayout.astro';
+import NumberField from '../components/form/NumberField.astro';
+import Segmented from '../components/form/Segmented.astro';
+import SelectField from '../components/form/SelectField.astro';
+import { formatRupees } from '../lib/format';
+import {
+  DAY_BASES,
+  dayPay,
+  renderSettlement,
+  settle,
+  type DayBasis,
+  type SettlementQuery,
+} from '../lib/settlement';
+
+const START = {
+  gross: 60_000,
+  basic: 30_000,
+  daysWorked: 15,
+  daysInMonth: 30,
+  leaveDays: 12,
+  leaveBasis: 'basic30',
+  years: 3,
+  months: 4,
+  employment: 'permanent',
+  noticeDays: 0,
+  noticeBasis: 'gross30',
+  pfMode: 'ceiling',
+  otherDues: 0,
+  otherDeductions: 0,
+} satisfies SettlementQuery;
+const initial = renderSettlement(START);
+
+const leaveFor = (leaveBasis: DayBasis) => settle({ ...START, leaveBasis });
+const onGross = leaveFor('gross30');
+const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross, START.basic));
+---
+
+<DocLayout
+  title="Full and final settlement calculator for India"
+  description="Work out your full and final settlement: last salary, leave encashment and gratuity, less notice pay and PF, with the tax-free part and the time limits for paying you."
+  updated="2027-01-01"
+  ogImage="full-and-final-settlement-calculator"
+  about={['Full and final settlement', 'Leave encashment', 'Notice period recovery']}
+  deva="पूरा हिसाब"
+>
+  <p>
+    Leaving a job? Your full and final settlement (FnF) is the last salary, unused leave and any
+    gratuity, less notice you did not serve and other deductions. Fill in your figures to see what
+    to expect before HR sends theirs.
+  </p>
+
+  <form
+    id="settlement"
+    class="panel not-prose overflow-clip"
+    novalidate
+    aria-label="Full and final settlement calculator"
+  >
+    <div class="grid grid-cols-1 gap-x-8 gap-y-5 p-5 sm:grid-cols-2">
+      <NumberField
+        id="s-gross"
+        label="Gross pay a month"
+        value={START.gross.toLocaleString('en-IN')}
+        prefix="₹"
+        width="7rem"
+        hint="Fixed pay on your payslip, before deductions"
+        money
+      />
+      <NumberField
+        id="s-basic"
+        label="Basic pay a month"
+        value={START.basic.toLocaleString('en-IN')}
+        prefix="₹"
+        width="7rem"
+        hint="With dearness allowance, if you get it"
+        money
+      />
+      <NumberField
+        id="s-days"
+        label="Days to be paid"
+        value={String(START.daysWorked)}
+        width="3.5rem"
+        inputmode="decimal"
+        hint="In your last month, weekly offs included"
+      />
+      <NumberField
+        id="s-month"
+        label="Days in that month"
+        value={String(START.daysInMonth)}
+        width="3.5rem"
+      />
+      <NumberField
+        id="s-leave"
+        label="Unused leave days"
+        value={String(START.leaveDays)}
+        width="3.5rem"
+        inputmode="decimal"
+        hint="Earned leave your policy pays out"
+      />
+      <SelectField id="s-leave-basis" label="A day of leave is paid at">
+        {DAY_BASES.map((b) => (
+          <option value={b.id} selected={b.id === START.leaveBasis}>
+            {b.label}
+          </option>
+        ))}
+      </SelectField>
+      <NumberField
+        id="s-notice"
+        label="Notice days not served"
+        value={String(START.noticeDays)}
+        width="3.5rem"
+        inputmode="decimal"
+        hint="0 if you served it all or it was waived"
+      />
+      <SelectField id="s-notice-basis" label="A day of notice is charged at">
+        {DAY_BASES.map((b) => (
+          <option value={b.id} selected={b.id === START.noticeBasis}>
+            {b.label}
+          </option>
+        ))}
+      </SelectField>
+      <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+        <NumberField id="s-years" label="Years served" value={String(START.years)} width="2.5rem" />
+        <NumberField id="s-months" label="Months" value={String(START.months)} width="2.5rem" />
+      </div>
+      <Segmented
+        name="s-type"
+        legend="Employment"
+        options={[
+          { value: 'permanent', label: 'Permanent' },
+          { value: 'fixed-term', label: 'Fixed-term' },
+        ]}
+        value={START.employment}
+      />
+      <NumberField
+        id="s-dues"
+        label="Bonus, other dues"
+        value="0"
+        prefix="₹"
+        width="7rem"
+        hint="Incentives or bonus already earned"
+        money
+      />
+      <NumberField
+        id="s-less"
+        label="Other deductions"
+        value="0"
+        prefix="₹"
+        width="7rem"
+        hint="Loans, advances, professional tax, income tax"
+        money
+      />
+      <SelectField id="s-pf" label="Provident fund">
+        <option value="ceiling" selected>
+          Up to the wage ceiling
+        </option>
+        <option value="actual">On full wages</option>
+        <option value="none">No PF</option>
+      </SelectField>
+    </div>
+    <output
+      id="s-result"
+      for="s-gross s-basic s-days s-month s-leave s-leave-basis s-notice s-notice-basis s-years s-months s-dues s-less s-pf"
+      class="block border-t border-line result-wash p-5 sm:p-6"
+      aria-live="polite"
+      set:html={initial}
+    />
+  </form>
+
+  <h2>What goes into the settlement</h2>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Item</th>
+          <th scope="col">How it is worked out</th>
+          <th scope="col">Income tax</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Last salary</td>
+          <td>Gross pay × days to be paid ÷ days in the month</td>
+          <td>Taxed as usual</td>
+        </tr>
+        <tr>
+          <td>Unused leave</td>
+          <td>Days × a day's pay, as your company's policy defines it</td>
+          <td>Tax-free up to a limit</td>
+        </tr>
+        <tr>
+          <td>Gratuity</td>
+          <td>15/26 of monthly wages × years, after five years (one if fixed-term)</td>
+          <td>Tax-free up to ₹20 lakh</td>
+        </tr>
+        <tr>
+          <td>Bonus, incentives</td>
+          <td>As your letter or policy says</td>
+          <td>Taxed</td>
+        </tr>
+        <tr>
+          <td>Provident fund</td>
+          <td>12% of the wages in the last salary; none on leave or gratuity here</td>
+          <td>Not income</td>
+        </tr>
+        <tr>
+          <td>Notice not served</td>
+          <td>Days × a day's pay, as your contract says</td>
+          <td>Ask payroll how they treat it</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>When it has to be paid</h2>
+  <p>
+    Under section 17(2) of the Code on Wages, in force since 21 November 2025, the wages due to
+    someone who resigns or is removed must be paid <strong>within two working days</strong>. That
+    covers your last salary, not everything in the settlement. Gratuity has its own limit of{' '}
+    <strong>30 days</strong>, with interest if the employer is late, and lawyers still disagree on
+    whether leave encashment falls under the two days. The government can also set a different
+    limit, so check your state's rules.
+  </p>
+  <p>
+    In practice, ask HR in writing for the statement and the dates before your last day. Returning a
+    laptop is a fair request, but the Code does not make your wages wait for an exit clearance.
+  </p>
+
+  <h2>Leave encashment and its tax</h2>
+  <p>
+    Your company's leave policy decides how many days are paid and at what rate. For{' '}
+    {START.leaveDays} days on a basic pay of {formatRupees(START.basic)} and a gross of{' '}
+    {formatRupees(START.gross)}:
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">A day is worth</th>
+          <th scope="col">You get</th>
+          <th scope="col">Tax-free</th>
+        </tr>
+      </thead>
+      <tbody>
+        {DAY_BASES.map((b) => {
+          const s = leaveFor(b.id);
+          return (
+            <tr>
+              <td>{b.label}</td>
+              <td>{formatRupees(s.leave)}</td>
+              <td>{formatRupees(s.leaveTaxFree)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Outside government service, the tax-free part is the smallest of these four, in both tax
+    regimes:
+  </p>
+  <ul>
+    <li>what you are actually paid for the leave;</li>
+    <li>ten months of average basic pay;</li>
+    <li>your unused leave at basic pay, counting at most 30 days for each completed year;</li>
+    <li>₹25 lakh over your whole working life.</li>
+  </ul>
+  <p>
+    So when leave is paid on gross pay, only the basic part is tax-free:{' '}
+    {formatRupees(onGross.leaveTaxFree)} of the {formatRupees(onGross.leave)} above. This is for
+    leave paid when you leave the job. Leave encashed while you are still working there is fully
+    taxable.
+  </p>
+
+  <h2>Notice period recovery</h2>
+  <p>
+    If you leave early, most contracts let the employer charge for the days you did not serve. The
+    rate matters: 30 days cost {notice('gross30')} on gross pay but {notice('basic30')} on basic
+    pay, so read the clause before you agree to a figure. Your new employer may cover it as a notice
+    buyout.
+  </p>
+  <p>
+    There is a legal question here too. The Code on Wages lists what may be deducted from wages, and
+    caps the total at half the wages for the period. Notice pay is not on that list, as{' '}
+    <a href="https://www.livelaw.in/articles/two-working-days-code-wages-employee-final-settlement-552780">
+      LiveLaw
+    </a>{' '}
+    and{' '}
+    <a href="https://taxguru.in/corporate-law/final-wages-working-days-full-final-settlement-code-wages.html">
+      TaxGuru
+    </a>{' '}
+    both point out, though an employer can still claim it under the contract. If a large recovery
+    wipes out your last salary, ask which rule it is based on.
+  </p>
+
+  <h2>If it is late or wrong</h2>
+  <ol>
+    <li>Ask for the item-by-item statement and compare it with the one above.</li>
+    <li>
+      Reply in writing with the lines you disagree with: days paid, leave balance, the rate used,
+      and your date of joining for gratuity.
+    </li>
+    <li>
+      If unpaid wages are not settled, you can take a claim to the authority appointed under the
+      Code on Wages, through your state's labour department.
+    </li>
+  </ol>
+  <p>
+    Keep your last payslips, the resignation email and its acceptance. This page is general
+    information, not legal advice.
+  </p>
+
+  <h2>Next steps</h2>
+  <p>
+    See the <a href="/gratuity-calculator">gratuity rules in full</a>, or what the{' '}
+    <a href="/compare-offers">new offer pays against the old one</a>. Tax for the year is on both
+    jobs together: give the new employer your income from this one, so that they deduct the right
+    amount.
+  </p>
+  <p>
+    Sources: Code on Wages, 2019, s.17 and s.18; Code on Social Security, 2020, s.53 and s.56;
+    Income-tax Act, 2025, s.19 on leave encashment. The Codes are in force from 21 November 2025.
+  </p>
+</DocLayout>
+
+<script>
+  import { mountSettlement } from '../scripts/settlement';
+  mountSettlement();
+</script>

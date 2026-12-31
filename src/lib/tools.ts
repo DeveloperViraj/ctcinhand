@@ -38,11 +38,20 @@ export const TOOLS: Tool[] = [
   },
 ];
 
-/** The downloadable workbook: listed with the tools, but it has its own band on the home page. */
-export const EXCEL_TOOL: Tool = {
-  href: '/ctc-calculator-excel',
-  label: 'CTC calculator in Excel',
-  text: 'A free sheet with live formulas, for one salary or a list',
-  icon: 'lucide:file-spreadsheet',
-  isNew: true,
-};
+/** Listed with the tools in the menus, with a wider card each on the home page. */
+export const MORE_TOOLS: Tool[] = [
+  {
+    href: '/full-and-final-settlement-calculator',
+    label: 'Full and final settlement',
+    text: 'Last salary, leave and gratuity when you leave a job',
+    icon: 'lucide:door-open',
+    isNew: true,
+  },
+  {
+    href: '/ctc-calculator-excel',
+    label: 'CTC calculator in Excel',
+    text: 'A free sheet with live formulas, for one salary or a list',
+    icon: 'lucide:file-spreadsheet',
+    isNew: true,
+  },
+];
