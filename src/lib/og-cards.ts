@@ -37,6 +37,10 @@ export function allOgCards(): OgCard[] {
       title: 'Salary hike calculator: what your raise adds in hand',
     },
     {
+      slug: 'fresher-in-hand-salary',
+      title: 'Fresher in-hand salary: TCS, Infosys, Wipro and more',
+    },
+    {
       slug: 'ctc-calculator-excel',
       title: 'CTC calculator in Excel: a free sheet with live formulas',
     },

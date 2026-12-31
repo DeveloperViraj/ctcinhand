@@ -1,0 +1,266 @@
+---
+/**
+ * In-hand pay for fresher offers at the big IT employers: a calculator with the commonly quoted
+ * packages filled in, a table for each company, and the parts of an offer that never arrive
+ * monthly. Every figure comes from the engine at build time.
+ */
+import DocLayout from '../layouts/DocLayout.astro';
+import NumberField from '../components/form/NumberField.astro';
+import SelectField from '../components/form/SelectField.astro';
+import { SITE } from '../config/site';
+import { lakhs } from '../lib/brackets';
+import { cityOptionsHtml } from '../lib/city-options';
+import { formatRupees } from '../lib/format';
+import {
+  FRESHER_COMPANIES,
+  fresherCalculatorLink,
+  fresherInput,
+  fresherPay,
+  renderFresher,
+  type FresherPackage,
+  type FresherQuery,
+} from '../lib/fresher';
+import { calculate } from '../lib/tax/calculate';
+import { DEFAULT_INPUT } from '../lib/tax/defaults';
+import { ESI } from '../lib/tax/esi';
+import { STATES } from '../lib/tax/professional-tax';
+import { REBATE, STANDARD_DEDUCTION } from '../lib/tax/rates';
+
+const STATE = DEFAULT_INPUT.stateCode;
+const CITY = DEFAULT_INPUT.city;
+const query = (lpa: number, more: Partial<FresherQuery> = {}): FresherQuery => ({
+  ctc: lakhs(lpa),
+  oneTime: 0,
+  variablePercent: 0,
+  stateCode: STATE,
+  city: CITY,
+  ...more,
+});
+const pay = (lpa: number, more: Partial<FresherQuery> = {}) => fresherPay(query(lpa, more))!;
+const month = (lpa: number, more: Partial<FresherQuery> = {}) =>
+  formatRupees(pay(lpa, more).monthly);
+const offer = (p: FresherPackage, more: Partial<FresherQuery> = {}) =>
+  query(p.lpa, { oneTime: p.oneTime ?? 0, ...more });
+
+const START = FRESHER_COMPANIES[0].packages[0];
+const initial = renderFresher(offer(START));
+const lpa = (p: FresherPackage) => `${p.lpa} LPA`;
+
+// What PF at the ceiling in force now takes off a new joiner's in-hand, against the year's average.
+const seven = pay(7);
+const averagePf = seven.rest.find((r) => r.label === 'Your PF')!.amount;
+const joinerGap = formatRupees(Math.round((2 * (seven.pfNow! - averagePf)) / 100) * 100);
+
+// Joining on 1 July: nine months of pay in the tax year.
+const sixteen = calculate(fresherInput(query(16)));
+const nineMonths = (sixteen.structure.annual.grossFixed * 9) / 12;
+const julyTaxFree = nineMonths - STANDARD_DEDUCTION.new <= REBATE.new.incomeLimit;
+const fullPf = calculate({ ...fresherInput(query(7)), pfMode: 'actual' });
+// With Basic at half of CTC, wages are half the CTC: the CTC at which they pass the ESI ceiling.
+const esiLimit = (ESI.wageCeiling * 24) / 1_00_000;
+
+const words: Record<string, string> = {
+  tcs: `Ninja pays about ${month(3.36)} a month, and Digital about ${month(7)}, more than double. For the 2027 batch, Digital is reported at 7.09 LPA and Prime at 9.09 LPA, so check which figure your letter has.`,
+  infosys: `A System Engineer on 3.6 LPA gets about ${month(3.6)} a month. The Specialist Programmer levels were reported in December 2025. Income tax only matters from L2 up: at 16 LPA it takes about ${formatRupees(pay(16).tax / 12)} a month over a full year.`,
+  wipro: `The 3.5 LPA package is about ${month(3.5)} a month, and Turbo about ${month(6.5)}. If your letter counts 10% of it as variable pay, 3.5 LPA becomes ${month(3.5, { variablePercent: 10 })} a month.`,
+  accenture: `Accenture's packages are quoted as ranges that differ by hiring drive: around 4.5 to 6.5 LPA for an Associate Software Engineer, and 6.5 LPA or more for the advanced role. The table uses the lower end of each.`,
+  cognizant: `The 5.4 LPA offer is the one to read twice. Placement sites describe it as 4 LPA plus a skill bonus. If that bonus is paid once, the monthly salary is the same as GenC, ${month(4)}, and not the ${month(5.4)} that a plain 5.4 LPA would pay.`,
+  capgemini: `The 4.25 LPA package is sometimes described as 4 lakh a year plus ₹25,000 once. In that case it pays ${month(4)} a month rather than ${month(4.25)}.`,
+  hcltech: `The entry package is reported to depend on where you are posted: 4.5 LPA at most locations, and 3.75 LPA at the New Vistas centres in Lucknow, Nagpur, Vijayawada and Madurai. Elite Engineer offers are reported from 18 to 22 LPA.`,
+};
+---
+
+<DocLayout
+  title="Fresher in-hand salary: TCS, Infosys, Wipro, Accenture"
+  description={`What a 3.36, 3.6, 4 or 7 LPA fresher package pays in hand each month in ${SITE.shortYearLabel}, for TCS, Infosys, Wipro, Accenture, Cognizant, Capgemini and HCLTech.`}
+  updated="2027-01-01"
+  ogImage="fresher-in-hand-salary"
+  about={['In-hand salary for freshers', 'TCS Ninja salary', 'Campus placement offers']}
+  deva="कमाई"
+>
+  <p>
+    A 3.36 LPA offer sounds like {formatRupees(lakhs(3.36) / 12)} a month. About{' '}
+    <strong>{month(3.36)}</strong> reaches your bank. Pick your offer, or type your own package, and
+    see where the rest goes.
+  </p>
+
+  <form
+    id="fresher"
+    class="panel not-prose overflow-clip"
+    novalidate
+    aria-label="Fresher in-hand salary calculator"
+  >
+    <div class="grid grid-cols-1 gap-x-8 gap-y-5 p-5 sm:grid-cols-2">
+      <SelectField id="f-offer" label="Offer">
+        <option value="">Another offer</option>
+        {FRESHER_COMPANIES.map((c) => (
+          <optgroup label={c.name}>
+            {c.packages.map((p) => (
+              <option
+                value={`${c.id}-${p.lpa}`}
+                data-ctc={lakhs(p.lpa)}
+                data-once={p.oneTime ?? 0}
+                selected={p === START}
+              >
+                {`${c.name} ${p.role}, ${lpa(p)}`}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </SelectField>
+      <NumberField
+        id="f-ctc"
+        label="Package a year"
+        value={lakhs(START.lpa).toLocaleString('en-IN')}
+        prefix="₹"
+        width="7.5rem"
+        hint="The CTC in your letter. You can type 4.5 L"
+        money
+      />
+      <NumberField
+        id="f-var"
+        label="Variable pay"
+        value="0"
+        suffix="%"
+        width="3.5rem"
+        inputmode="decimal"
+        hint="The performance part of the package, if any"
+      />
+      <NumberField
+        id="f-once"
+        label="One-time bonus"
+        value="0"
+        prefix="₹"
+        width="7.5rem"
+        hint="Joining or skill bonus counted in the package"
+        money
+      />
+      <SelectField id="f-state" label="Work state">
+        {STATES.map((s) => (
+          <option value={s.code} selected={s.code === STATE}>
+            {s.name}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField id="f-city" label="City">
+        <Fragment set:html={cityOptionsHtml(STATE, CITY)} />
+      </SelectField>
+    </div>
+    <output
+      id="f-result"
+      for="f-offer f-ctc f-var f-once f-state f-city"
+      class="block border-t border-line result-wash p-5 sm:p-6"
+      aria-live="polite"
+      set:html={initial}
+    />
+  </form>
+
+  <p>
+    The packages below are the ones that news reports, placement sites and candidates commonly quote
+    for the 2026 and 2027 batches. They are not statements from the companies, and this site has no
+    connection with any of them. The Infosys programmer levels are from{' '}
+    <a href="https://www.businesstoday.in/latest/corporate/story/christmas-bonanza-infosys-hikes-fresher-pay-to-rs-21-lakh-for-specialised-tech-roles-report-508127-2025-12-25">
+      Business Today
+    </a>{' '}
+    and the HCLTech tiers from the{' '}
+    <a href="https://www.freepressjournal.in/tech/hcltech-revises-fresher-salaries-with-top-hires-starting-at-18-lakh-four-times-what-other-campus-recruits-earn">
+      Free Press Journal
+    </a>
+    ; the rest vary a little from one source to the next. Your offer letter is what counts.
+  </p>
+  <p>
+    The in-hand figures are for a full year in Karnataka, with Basic at half of the fixed pay and PF
+    at the wage ceiling, averaged over the year like the rest of this site. The ceiling is ₹25,000
+    since 17 September 2026, so on 6 LPA or more someone who joins now gets about {joinerGap} a
+    month less in hand and more in PF. <a href="/provident-fund">How the ceiling changed</a>.
+  </p>
+
+  {FRESHER_COMPANIES.map((c) => (
+    <Fragment>
+      <h2 id={c.id}>{`${c.name} in-hand salary`}</h2>
+      <p>{words[c.id]}</p>
+      <div class="overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Role</th>
+              <th scope="col">Package</th>
+              <th scope="col">In hand a month</th>
+              <th scope="col">If 10% is variable</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.packages.map((p) => (
+              <tr>
+                <td>{p.role}</td>
+                <td>
+                  <a href={fresherCalculatorLink(offer(p))}>{lpa(p)}</a>
+                </td>
+                <td>{formatRupees(fresherPay(offer(p))!.monthly)}</td>
+                <td>{formatRupees(fresherPay(offer(p, { variablePercent: 10 }))!.monthly)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Fragment>
+  ))}
+
+  <h2>What to check in the offer letter</h2>
+  <ul>
+    <li>
+      <strong>Variable pay.</strong> It is paid separately, and only as far as it is earned. A 4.25
+      LPA offer with 10% variable pays {month(4.25, { variablePercent: 10 })} a month, less than a
+      plain 4 LPA offer at {month(4)}.
+    </li>
+    <li>
+      <strong>Bonuses paid once.</strong> A joining, skill or retention bonus makes the first year's
+      package look bigger. Look for a condition to pay it back if you leave early.
+    </li>
+    <li>
+      <strong>PF on full wages.</strong> Most employers stop at the ceiling. If yours does not, 7
+      LPA pays about {formatRupees(fullPf.regimes[fullPf.better].monthlyTakeHome)} in hand instead
+      of {month(7)}. The difference is still yours, in your PF account.
+    </li>
+    <li>
+      <strong>Gratuity.</strong> It is counted in the package from day one, but you get it only
+      after enough years of service. See the <a href="/gratuity-calculator">gratuity calculator</a>.
+    </li>
+    <li>
+      <strong>ESI.</strong> Up to a package of about {esiLimit} LPA, 0.75% of your wages goes to
+      Employees' State Insurance, which gives you and your family medical cover.
+    </li>
+  </ul>
+
+  <h2>Do freshers pay income tax?</h2>
+  <p>
+    Mostly not. Under the new regime, a salary up to ₹12.75 lakh a year is tax-free, so none of the
+    packages up to 11 LPA above pay any.
+  </p>
+  {julyTaxFree && (
+    <p>
+      Your first year is often tax-free even on more. Tax is on what you earn between April and
+      March, so someone who joins on 1 July on 16 LPA, with no other income, earns about{' '}
+      {formatRupees(Math.round(nineMonths / 10_000) * 10_000)} by the end of March and owes nothing
+      for that year. If tax is being deducted anyway, ask payroll how they estimated your income.
+    </p>
+  )}
+
+  <h2>Why other sites show a different number</h2>
+  <p>
+    We found no monthly in-hand figure published by any of these companies, so every site assumes a
+    salary structure. The usual reasons for a gap are PF at the old ₹15,000 ceiling, leaving out ESI
+    or gratuity, and counting variable pay as monthly. For the exact answer, put the figures from
+    your letter's salary annexure into the <a href="/">full calculator</a> or the{' '}
+    <a href="/ctc-calculator-excel">Excel version</a>.
+  </p>
+  <p>
+    Choosing between two offers? <a href="/compare-offers">Compare them side by side</a>. For other
+    amounts, see <a href="/in-hand-salary">in-hand salary by CTC</a>.
+  </p>
+</DocLayout>
+
+<script>
+  import { mountFresher } from '../scripts/fresher';
+  mountFresher();
+</script>

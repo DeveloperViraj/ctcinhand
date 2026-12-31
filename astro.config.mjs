@@ -12,6 +12,8 @@ const CONTENT_UPDATED = '2026-11-21';
 const UPDATED_SINCE = new Map([
   ['/', '2027-01-01'],
   ['/ctc-calculator-excel', '2027-01-01'],
+  ['/fresher-in-hand-salary', '2027-01-01'],
+  ['/in-hand-salary', '2027-01-01'],
 ]);
 
 // Unicode ranges copied from @fontsource-variable/geist/unicode.json
