@@ -1,0 +1,51 @@
+---
+/** Rows to paste into a blank sheet: a copy button, then each formula with its result. */
+import { Icon } from 'astro-icon/components';
+import { asPaste, type FormulaRow } from '../lib/excel/formula-sheet';
+import { formatRupees } from '../lib/format';
+
+interface Props {
+  rows: readonly FormulaRow[];
+  /** Labels whose value is a count, not rupees. */
+  counts?: readonly string[];
+}
+const { rows, counts = [] } = Astro.props;
+---
+
+<p>
+  <button type="button" class="btn btn-secondary" data-copy-formulas data-text={asPaste(rows)}>
+    <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+    <span data-copy-label aria-live="polite">
+      Copy all the formulas
+    </span>
+  </button>
+</p>
+<div class="overflow-x-auto">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Row</th>
+        <th scope="col">Column A</th>
+        <th scope="col">Column B</th>
+        <th scope="col">Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r, i) => (
+        <tr>
+          <td>{i + 1}</td>
+          <td>{r.label}</td>
+          <td class="min-w-52">
+            <code class="[overflow-wrap:anywhere]">{r.entry}</code>
+          </td>
+          <td>{counts.includes(r.label) ? r.value : formatRupees(r.value)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<script>
+  import { mountCopyFormulas } from '../scripts/copy-formulas';
+  mountCopyFormulas();
+</script>

@@ -54,4 +54,11 @@ export const MORE_TOOLS: Tool[] = [
     icon: 'lucide:file-spreadsheet',
     isNew: true,
   },
+  {
+    href: '/salary-slip-format-excel',
+    label: 'Salary slip in Excel',
+    text: 'A printable slip and salary sheet that fill themselves in',
+    icon: 'lucide:receipt-indian-rupee',
+    isNew: true,
+  },
 ];

@@ -268,7 +268,7 @@ const schema = [
         </li>
       ))}
     </ul>
-    <ul class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <ul class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
       {MORE_TOOLS.map((t) => (
         <li>
           <a href={t.href} class="tile group flex h-full items-start gap-4 p-6 no-underline">
@@ -284,7 +284,7 @@ const schema = [
             </span>
             <Icon
               name="lucide:arrow-right"
-              class="mt-1.5 size-4 shrink-0 text-accent-ink transition-transform group-hover:translate-x-0.5"
+              class="mt-1.5 size-4 shrink-0 text-accent-ink transition-transform group-hover:translate-x-0.5 lg:hidden"
               aria-hidden="true"
             />
           </a>

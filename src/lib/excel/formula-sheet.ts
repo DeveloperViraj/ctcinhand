@@ -1,14 +1,15 @@
 /**
- * The short version of the calculator, for typing or pasting into a blank sheet: fourteen rows of
- * plain formulas, label in column A and formula in column B. Shown on /ctc-calculator-excel.
+ * Short versions of the workbooks, for typing or pasting into a blank sheet: a few rows of plain
+ * formulas, label in column A and formula in column B.
  *
- * It covers the common case (basic at least half of the CTC, wages above the ESI ceiling, taxable
+ * The CTC one, shown on /ctc-calculator-excel, covers the common case (basic at least half of the CTC, wages above the ESI ceiling, taxable
  * income up to Rs 50 lakh, new regime, PF on the ceiling in force now). The full workbook handles
  * the rest, and the tests hold the two to the same answers.
  */
 
 import ExcelJS from 'exceljs';
 import { DEFAULT_INPUT } from '../tax/defaults';
+import { ESI } from '../tax/esi';
 import { GRATUITY } from '../tax/gratuity';
 import { computeProfessionalTax } from '../tax/professional-tax';
 import { EPF } from '../tax/provident-fund';
@@ -64,10 +65,10 @@ const ENTRIES = (ctc: number): readonly (readonly [label: string, entry: string]
   ['In-hand salary a month', '=B13/12'],
 ];
 
-export function formulaRows(ctc: number = DEFAULT_INPUT.ctc): FormulaRow[] {
+/** Works the rows out as they stand in columns A and B of a blank sheet. */
+function workOut(entries: readonly (readonly [label: string, entry: string])[]): FormulaRow[] {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Sheet1');
-  const entries = ENTRIES(ctc);
   entries.forEach(([, entry], i) => {
     ws.getCell(`B${i + 1}`).value = entry.startsWith('=')
       ? { formula: entry.slice(1) }
@@ -80,6 +81,31 @@ export function formulaRows(ctc: number = DEFAULT_INPUT.ctc): FormulaRow[] {
     value: read('Sheet1', `B${i + 1}`) as number,
   }));
 }
+
+export const formulaRows = (ctc: number = DEFAULT_INPUT.ctc) => workOut(ENTRIES(ctc));
+
+/**
+ * One person's salary slip for a month, shown on /salary-slip-format-excel. It takes Basic + DA as
+ * the wages for PF and ESI, which holds while that is more than about 53% of the pay.
+ */
+export const slipFormulaRows = () =>
+  workOut([
+    ['Basic pay + DA a month', '18000'],
+    ['HRA a month', '7200'],
+    ['Other allowances a month', '4800'],
+    ['Days in the month', '31'],
+    ['Days paid', '30'],
+    ['Professional tax', '200'],
+    ['Income tax and other deductions', '0'],
+    ['Basic pay + DA earned', '=ROUND(B1*B5/B4,0)'],
+    ['HRA earned', '=ROUND(B2*B5/B4,0)'],
+    ['Other allowances earned', '=ROUND(B3*B5/B4,0)'],
+    ['Gross earnings', '=B8+B9+B10'],
+    ['PF', `=ROUND(MIN(B8,${EPF.wageCeiling})*${percent(EPF.employeeRate)},0)`],
+    ['ESI', `=IF(B1<=${ESI.wageCeiling},ROUNDUP(ROUND(B8*${ESI.employeeRate * 100}%,2),0),0)`],
+    ['Total deductions', '=B6+B7+B12+B13'],
+    ['Net pay', '=B11-B14'],
+  ]);
 
 /** The rows as spreadsheets paste them: a tab between columns, a line per row. */
 export const asPaste = (rows: readonly FormulaRow[]) =>

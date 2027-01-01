@@ -1,7 +1,8 @@
 /**
- * Works out a workbook's formulas the way a spreadsheet would, for the tests: ExcelJS writes
- * formulas but cannot calculate them. It knows only what our workbooks use (single-column ranges,
- * defined names, and the functions below) and throws on anything else.
+ * Works out a workbook's formulas the way a spreadsheet would: ExcelJS writes formulas but cannot
+ * calculate them. The tests and the pages that show a sheet's figures use it. It knows only what
+ * our workbooks use (single-column ranges, defined names, and the functions below) and throws on
+ * anything else.
  */
 
 import type ExcelJS from 'exceljs';
@@ -43,6 +44,12 @@ const OPERATORS: Record<string, (a: Scalar, b: Scalar) => Scalar> = {
 };
 const LEVELS = [['=', '<>', '<', '>', '<=', '>='], ['&'], ['+', '-'], ['*', '/']];
 
+/** Away from zero, as a spreadsheet rounds; noise past the twelfth digit is not a fraction. */
+const round = (x: number, digits: number, by: (x: number) => number) => {
+  const scaled = Number((Math.abs(x) * 10 ** digits).toPrecision(12));
+  return (Math.sign(x) * by(scaled)) / 10 ** digits;
+};
+
 const each = (a: Value, b: Value, fn: (a: Scalar, b: Scalar) => Scalar): Value => {
   if (!Array.isArray(a) && !Array.isArray(b)) return fn(a, b);
   if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length)
@@ -61,6 +68,10 @@ const FUNCTIONS: Record<string, (args: Value[]) => Value> = {
     // A spreadsheet counts bare TRUE and FALSE as 0 here.
     return list(args[0]).reduce<number>((a, b) => a + (typeof b === 'number' ? b : 0), 0);
   },
+  ROUND: ([x, digits]) => round(num(x), num(digits), Math.round),
+  ROUNDUP: ([x, digits]) => round(num(x), num(digits), Math.ceil),
+  INT: ([x]) => Math.floor(num(x)),
+  MOD: ([x, by]) => num(x) - num(by) * Math.floor(num(x) / num(by)),
   AND: (args) => args.every(Boolean),
   ISNUMBER: ([x]) => typeof x === 'number',
   INDEX: ([v, i]) => {

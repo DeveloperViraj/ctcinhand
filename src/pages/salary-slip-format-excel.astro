@@ -1,0 +1,261 @@
+---
+/**
+ * The downloadable salary slip and salary sheet. The slip shown here is read out of the workbook
+ * itself, so it cannot drift from what people download.
+ */
+import { Icon } from 'astro-icon/components';
+import FormulaTable from '../components/FormulaTable.astro';
+import DocLayout from '../layouts/DocLayout.astro';
+import { evaluator } from '../lib/excel/evaluate';
+import { slipFormulaRows } from '../lib/excel/formula-sheet';
+import { buildSalarySlipWorkbook, SLIP_FILE, STAFF_ROWS } from '../lib/excel/salary-slip-workbook';
+import { formatRupees } from '../lib/format';
+import { ESI } from '../lib/tax/esi';
+import { EPF } from '../lib/tax/provident-fund';
+
+const read = evaluator(buildSalarySlipWorkbook());
+const cell = (ref: string) => read('Salary slip', ref);
+const text = (ref: string) => String(cell(ref) ?? '');
+const money = (ref: string) => {
+  const value = cell(ref);
+  return typeof value === 'number' ? formatRupees(value) : '';
+};
+/** The slip's own rows: details in 7 to 12, pay and deductions in 15 to 20. */
+const details = [7, 8, 12].flatMap((r) => [
+  [text(`B${r}`), text(`C${r}`)],
+  [text(`E${r}`), text(`F${r}`)],
+]);
+const lines = [15, 16, 17, 18, 19, 20];
+
+const file = `/${SLIP_FILE}`;
+const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`;
+---
+
+<DocLayout
+  title="Salary slip format in Excel with formula: free download"
+  description={`A free salary slip and salary sheet in Excel for India. Type each person's pay once and it works out PF, ESI, part months and net pay in words. No sign-up, no macros.`}
+  updated="2027-01-01"
+  ogImage="salary-slip-format-excel"
+  about={['Salary slip format', 'Salary sheet in Excel', 'Wage slip']}
+  deva="वेतन"
+>
+  <div class="not-prose flex flex-wrap items-center gap-x-5 gap-y-3">
+    <a href={file} download={SLIP_FILE} class="btn btn-primary btn-lg">
+      <Icon name="lucide:download" class="size-5" aria-hidden="true" />
+      Download the Excel file
+    </a>
+    <p class="text-sm text-ink-3">.xlsx, for up to {STAFF_ROWS} people</p>
+  </div>
+  <p>
+    For employers and anyone who runs a small payroll. Fill in one row for each person on the salary
+    sheet, pick a code on the slip, and print it or save it as a PDF. PF, ESI, part months, the
+    totals and the net pay in words are formulas you can read and change.
+  </p>
+
+  <h2>The salary slip format</h2>
+  <p>This is the slip in the file, for one of its made-up examples. It prints on one A4 page.</p>
+  <p>
+    <strong>{text('B4')}</strong>
+    <br />
+    {text('B6')}
+    <br />
+    <span class="text-sm">{details.map(([label, value]) => `${label}: ${value}`).join(' · ')}</span>
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Earnings</th>
+          <th scope="col">Full month</th>
+          <th scope="col">This month</th>
+          <th scope="col">Deductions</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((r) => (
+          <tr class:list={[r === 20 && 'font-semibold text-ink']}>
+            <td>{text(`B${r}`)}</td>
+            <td>{money(`C${r}`)}</td>
+            <td>{money(`D${r}`)}</td>
+            <td>{text(`E${r}`)}</td>
+            <td>{money(`F${r}`)}</td>
+          </tr>
+        ))}
+        <tr class="font-semibold text-ink">
+          <td colspan="4">Net pay</td>
+          <td>{money('F21')}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Under it the slip writes the amount out: “{text('B22')}”. It also has lines for the UAN, ESI
+    number, the last four digits of the bank account, the payment date and both signatures.
+  </p>
+
+  <h2>How to use it</h2>
+  <ol>
+    <li>
+      Open the file. If Excel shows a yellow Protected View bar, press{' '}
+      <strong>Enable Editing</strong>.
+    </li>
+    <li>
+      On the <strong>Company</strong> sheet, type your company's name and address and pick the
+      month. Choose whether a day's pay is the month divided by its own days, by 30 or by 26.
+    </li>
+    <li>
+      On the <strong>Salary sheet</strong>, type over the examples in the yellow cells: one row for
+      each person, with their pay for a full month.
+    </li>
+    <li>
+      Each month, change only what is different: the days paid, overtime, an incentive, and tax or a
+      loan to take off. Leave the days empty for a full month.
+    </li>
+    <li>
+      On the <strong>Salary slip</strong>, pick the employee code in the yellow cell, then print or
+      save as PDF. Repeat for the next person.
+    </li>
+  </ol>
+  <p>
+    Keep a copy of the file for every month, so that old slips stay as they were. In Google Sheets,
+    open a blank sheet, choose File, then Import, and upload the file.
+  </p>
+
+  <h2>Salary sheet with PF and ESI</h2>
+  <p>
+    The salary sheet is the month's payroll in one table: gross earnings, each deduction, net pay
+    and what the company pays on top, with totals. These are the rules in it:
+  </p>
+  <ul>
+    <li>
+      <strong>PF:</strong> {percent(EPF.employeeRate)} from the employee and the same from the
+      employer, to the nearest rupee. Pick “Ceiling” to stop at wages of{' '}
+      {formatRupees(EPF.wageCeiling)} a month, “Full” for all wages, or “No”. The{' '}
+      <a href="/provident-fund">PF guide</a> explains the ceiling.
+    </li>
+    <li>
+      <strong>ESI:</strong> {percent(ESI.employeeRate)} from the employee and{' '}
+      {percent(ESI.employerRate)} from the employer, rounded up, when wages are at most{' '}
+      {formatRupees(ESI.wageCeiling)} a month. If a raise takes someone past that, ESI goes on until
+      the end of March or September, so set their ESI to “Yes” until then.
+    </li>
+    <li>
+      <strong>Wages for both:</strong> Basic and DA, or half of all pay with the employer's PF
+      counted in, if that is more. That is the <a href="/labour-code-wages">50% rule</a> in the
+      Labour Codes. In practice, PF is on at least about 53% of the pay, up to the ceiling.
+    </li>
+    <li>
+      <strong>Professional tax:</strong> type the month's amount from{' '}
+      <a href="/professional-tax">your state's slabs</a>.
+    </li>
+    <li>
+      <strong>Income tax:</strong> it depends on the whole year, so type it in. The{' '}
+      <a href="/">salary calculator</a> gives an estimate to start from.
+    </li>
+  </ul>
+  <p>
+    The Check column at the end of each row points out a repeated code, an amount pasted as text, or
+    deductions of more than half the pay, the most the Code on Wages allows.
+  </p>
+  <p>
+    The file follows the rules in force since 21 November 2025. It does not work out the yearly
+    statutory bonus, or PF for September 2026, when the{' '}
+    <a href="/provident-fund">ceiling changed</a> mid-month.
+  </p>
+
+  <h2>What a salary slip has to show</h2>
+  <p>
+    Section 50 of the Code on Wages says every employer must give wage slips. The central rules of
+    2026 have a form for it, Form V, which{' '}
+    <a href="https://www.taxmann.com/post/blog/wage-slip-format-code-on-wages">Taxmann</a> describes
+    as covering the items below. Those rules are for{' '}
+    <a href="https://prsindia.org/billtrack/code-on-wages-central-rules-2026">
+      central establishments
+    </a>{' '}
+    such as banks, railways and mines. Most private companies follow their state's rules, so check
+    those for a form of their own.
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Part</th>
+          <th scope="col">What goes in it</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Employer</td>
+          <td>Name and address</td>
+        </tr>
+        <tr>
+          <td>Employee</td>
+          <td>Name, parent or spouse, designation, UAN, bank account</td>
+        </tr>
+        <tr>
+          <td>Period and rate</td>
+          <td>The wage period and the rate of wages</td>
+        </tr>
+        <tr>
+          <td>Work</td>
+          <td>Attendance, or units of work done</td>
+        </tr>
+        <tr>
+          <td>Earnings</td>
+          <td>Basic, DA, allowances, overtime, gross</td>
+        </tr>
+        <tr>
+          <td>Deductions</td>
+          <td>Each deduction, then the net wages paid</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The slip in this file has a place for all of them. It is a working format, not a copy of the
+    official form.
+  </p>
+
+  <h2>Salary slip formulas to copy</h2>
+  <p>
+    To build your own, press the button, click cell A1 of a blank sheet and paste. Rows 1 to 7 are
+    what you type, and the rest works itself out.
+  </p>
+  <FormulaTable rows={slipFormulaRows()} counts={['Days in the month', 'Days paid']} />
+  <p>
+    This short version takes PF and ESI on Basic + DA, which is right as long as that is more than
+    about 53% of the pay. The download handles the other cases.
+  </p>
+
+  <h2>Questions</h2>
+  <h3>Can I send the slip by email?</h3>
+  <p>
+    Yes. Save it as a PDF and send that. The central rules allow electronic slips, on or before the
+    day wages are paid, according to Taxmann.
+  </p>
+  <h3>Is there a version in Word or PDF?</h3>
+  <p>
+    Only Excel, because Word cannot do the sums. For a PDF, choose File, then Save As or Export, and
+    pick PDF while the Salary slip sheet is open. Only the slip itself prints.
+  </p>
+  <h3>I am an employee and lost my salary slip. Can I fill this in?</h3>
+  <p>
+    Ask your employer for a copy instead. A slip is the employer's statement of what it paid, and
+    banks compare it with your account and your Form 130 (formerly Form 16). To check whether your
+    pay is right, use the <a href="/">calculator</a>.
+  </p>
+  <h3>How do I get from CTC to these monthly figures?</h3>
+  <p>
+    Use the <a href="/ctc-calculator-excel">CTC calculator in Excel</a>, which splits a CTC into
+    Basic, HRA and allowances for one person or a list. When someone leaves, the{' '}
+    <a href="/full-and-final-settlement-calculator">full and final settlement calculator</a> covers
+    their last month.
+  </p>
+  <p>
+    <a href={file} download={SLIP_FILE}>
+      Download the salary slip format for Excel
+    </a>
+    . It is free to use, change and share at work.
+  </p>
+</DocLayout>

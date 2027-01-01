@@ -5,6 +5,7 @@
  * formulas shown, so neither can drift from what people get.
  */
 import { Icon } from 'astro-icon/components';
+import FormulaTable from '../components/FormulaTable.astro';
 import DocLayout from '../layouts/DocLayout.astro';
 import { SITE } from '../config/site';
 import {
@@ -13,7 +14,7 @@ import {
   LIST_ROWS,
 } from '../lib/excel/calculator-workbook';
 import { evaluator } from '../lib/excel/evaluate';
-import { asPaste, formulaRows } from '../lib/excel/formula-sheet';
+import { formulaRows } from '../lib/excel/formula-sheet';
 import { formatCompactRupees, formatRupees } from '../lib/format';
 import { DEFAULT_INPUT } from '../lib/tax/defaults';
 
@@ -29,7 +30,6 @@ const preview = Array.from({ length: 10 }, (_, i) => {
 });
 const example = formatCompactRupees(DEFAULT_INPUT.ctc);
 const rows = formulaRows();
-const paste = asPaste(rows);
 const file = `/${CALCULATOR_FILE}`;
 ---
 
@@ -139,38 +139,7 @@ const file = `/${CALCULATOR_FILE}`;
     lakh in the new regime. Press the button, click cell A1 of a blank sheet and paste. Then change
     the CTC in B1.
   </p>
-  <p>
-    <button type="button" class="btn btn-secondary" data-copy-formulas data-text={paste}>
-      <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
-      <span data-copy-label aria-live="polite">
-        Copy all the formulas
-      </span>
-    </button>
-  </p>
-  <div class="overflow-x-auto">
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">Row</th>
-          <th scope="col">Column A</th>
-          <th scope="col">Column B</th>
-          <th scope="col">Result</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr>
-            <td>{i + 1}</td>
-            <td>{r.label}</td>
-            <td class="min-w-52">
-              <code class="[overflow-wrap:anywhere]">{r.entry}</code>
-            </td>
-            <td>{formatRupees(r.value)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+  <FormulaTable rows={rows} />
   <p>
     The short version assumes Basic at half of CTC or more, no variable pay, and employer PF and
     gratuity inside the CTC. Up to a CTC of ₹5.04 lakh,{' '}
@@ -194,6 +163,11 @@ const file = `/${CALCULATOR_FILE}`;
     Yes. Change it, rename it and send it to your team or your candidates. If it helps, a link to
     this page lets the next person get the current year's version.
   </p>
+  <h3>Do you have a salary slip too?</h3>
+  <p>
+    Yes: the <a href="/salary-slip-format-excel">salary slip format in Excel</a> fills in a
+    printable slip for each person, with PF, ESI and the net pay in words.
+  </p>
   <h3>Will it still be right next year?</h3>
   <p>
     It is for {SITE.taxYearLabel}, which ends on 31 March 2027. The Union Budget usually changes
@@ -209,19 +183,3 @@ const file = `/${CALCULATOR_FILE}`;
     pay you want.
   </p>
 </DocLayout>
-
-<script>
-  const button = document.querySelector<HTMLButtonElement>('[data-copy-formulas]');
-  const label = button?.querySelector('[data-copy-label]');
-  button?.addEventListener('click', async () => {
-    if (!label) return;
-    const text = button.dataset.text ?? '';
-    try {
-      await navigator.clipboard.writeText(text);
-      label.textContent = 'Copied. Now paste it in cell A1';
-    } catch {
-      label.textContent = 'Could not copy. Type them from the table below';
-    }
-    window.setTimeout(() => (label.textContent = 'Copy all the formulas'), 4000);
-  });
-</script>

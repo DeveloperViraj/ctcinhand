@@ -215,7 +215,8 @@ describe('the formulas', () => {
     'Calculator!C13': input.ptOverrideMonthly === null ? null : input.ptOverrideMonthly * 12,
   });
 
-  it('give what the site gives for 400 different offers', () => {
+  // Thousands of formulas: a few seconds on a busy machine.
+  it('give what the site gives for 400 different offers', { timeout: 30_000 }, () => {
     for (const offer of cases(400)) {
       const { input } = offer;
       const { sec80C, healthInsurance, selfOccupiedInterest, nps80CCD1B } = input.deductions;

@@ -37,6 +37,10 @@ export function allOgCards(): OgCard[] {
       title: 'Salary hike calculator: what your raise adds in hand',
     },
     {
+      slug: 'salary-slip-format-excel',
+      title: 'Salary slip format in Excel, with the formulas filled in',
+    },
+    {
       slug: 'full-and-final-settlement-calculator',
       title: 'Full and final settlement: what you should get, item by item',
     },
