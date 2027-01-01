@@ -13,7 +13,6 @@ import ExcelJS from 'exceljs';
 import { SITE } from '../../config/site';
 import { ESI } from '../tax/esi';
 import { EPF } from '../tax/provident-fund';
-import { evaluator } from './evaluate';
 import {
   box,
   captions,
@@ -27,6 +26,7 @@ import {
   thin,
   title,
 } from './sheet-style';
+import { AMOUNT, options, pick, storeResults, upTo, validate } from './sheet-tools';
 
 export const SLIP_FILE = 'salary-slip-format.xlsx';
 /** How many people the Salary sheet has formulas for, and the first one's row. */
@@ -51,36 +51,6 @@ export const DAY_CHOICES = ['Days in the month', '30 days', '26 days'] as const;
 /* Helpers ----------------------------------------------------------------------------------- */
 
 const middle = { vertical: 'middle' } as const;
-
-const pick = (source: string, error = 'Choose one from the list.'): ExcelJS.DataValidation => ({
-  type: 'list',
-  allowBlank: true,
-  formulae: [source],
-  showErrorMessage: true,
-  errorTitle: 'Pick from the list',
-  error,
-});
-const options = (items: readonly string[]) => `"${items.join(',')}"`;
-
-const upTo = (max: number, error: string): ExcelJS.DataValidation => ({
-  type: 'decimal',
-  operator: 'between',
-  allowBlank: true,
-  formulae: [0, max],
-  showErrorMessage: true,
-  errorTitle: 'Check this number',
-  error,
-});
-const AMOUNT = upTo(100_00_00_000, 'Type a rupee amount, without commas or words.');
-
-/** One rule for a whole column. Set cell by cell, ExcelJS would write overlapping ranges. */
-function validate(ws: ExcelJS.Worksheet, range: string, rule: ExcelJS.DataValidation) {
-  // Missing from ExcelJS's types.
-  const { dataValidations } = ws as unknown as {
-    dataValidations: { add: (range: string, rule: ExcelJS.DataValidation) => void };
-  };
-  dataValidations.add(range, rule);
-}
 
 const note = (ws: ExcelJS.Worksheet, ref: string, text: string) => {
   put(ws, ref, text, { size: 9, color: NOTE }).alignment = middle;
@@ -762,20 +732,6 @@ function slipSheet(wb: ExcelJS.Workbook) {
 }
 
 /* Entry point ------------------------------------------------------------------------------- */
-
-/** Stores each formula's result with it, for previews that cannot calculate. */
-function storeResults(wb: ExcelJS.Workbook) {
-  const read = evaluator(wb);
-  const cells: [ExcelJS.Cell, string, unknown][] = [];
-  for (const ws of wb.worksheets)
-    ws.eachRow((row) =>
-      row.eachCell((cell) => {
-        if (cell.formula) cells.push([cell, cell.formula, read(ws.name, cell.address)]);
-      }),
-    );
-  for (const [cell, formula, result] of cells)
-    cell.value = { formula, result: result as ExcelJS.CellFormulaValue['result'] };
-}
 
 export function buildSalarySlipWorkbook(): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();

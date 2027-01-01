@@ -20,9 +20,20 @@ const num = (v: Value): number => {
   return Number(v ?? 0);
 };
 const list = (v: Value): Scalar[] => (Array.isArray(v) ? v : [v]);
-/** SUM, MIN and MAX skip text and blanks in ranges, as Excel does. */
+/**
+ * SUM, MIN and MAX skip blanks as a spreadsheet does, in a range and in a cell named on its own: with
+ * A1 empty, MIN(A1,50000) is 50000, not 0. Text in a cell named on its own is still an error here,
+ * because a spreadsheet would skip it without a word.
+ */
 const numbers = (values: Value[]) =>
-  values.flatMap((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'number') : [num(v)]));
+  values.flatMap((v) =>
+    Array.isArray(v) ? v.filter((x) => typeof x === 'number') : v === null ? [] : [num(v)],
+  );
+/** Nothing to compare gives 0, not infinity. */
+const extreme = (pick: (...values: number[]) => number) => (args: Value[]) => {
+  const found = numbers(args);
+  return found.length ? pick(...found) : 0;
+};
 
 const same = (a: Scalar, b: Scalar) => {
   const blank = typeof (a ?? b) === 'string' ? '' : 0;
@@ -60,8 +71,8 @@ const each = (a: Value, b: Value, fn: (a: Scalar, b: Scalar) => Scalar): Value =
 };
 
 const FUNCTIONS: Record<string, (args: Value[]) => Value> = {
-  MIN: (args) => Math.min(...numbers(args)),
-  MAX: (args) => Math.max(...numbers(args)),
+  MIN: extreme(Math.min),
+  MAX: extreme(Math.max),
   SUM: (args) => numbers(args).reduce((a, b) => a + b, 0),
   SUMPRODUCT: (args) => {
     if (args.length !== 1) throw new Error('SUMPRODUCT is read with one argument only');

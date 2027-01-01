@@ -21,7 +21,6 @@ import { DEDUCTION_CAPS, EMPLOYER_CONTRIBUTION_PERQUISITE_LIMIT } from '../tax/d
 import { ESI } from '../tax/esi';
 import { GRATUITY } from '../tax/gratuity';
 import { HRA_FIFTY_PERCENT_CITIES } from '../tax/hra';
-import { computeIncomeTax } from '../tax/income-tax';
 import { computeProfessionalTax, STATES } from '../tax/professional-tax';
 import { CEILING_BY_MONTH, EPF } from '../tax/provident-fund';
 import {
@@ -30,10 +29,7 @@ import {
   OLD_REGIME_SLABS,
   REBATE,
   STANDARD_DEDUCTION,
-  SURCHARGE,
   TAX_YEAR,
-  type Regime,
-  type Slab,
 } from '../tax/rates';
 import {
   box,
@@ -48,6 +44,14 @@ import {
   thin,
   title,
 } from './sheet-style';
+import {
+  newAfterRebate,
+  oldAfterRebate,
+  slabTable,
+  slabTax,
+  surchargeTable,
+  withSurchargeAndCess,
+} from './tax-tables';
 
 /** The file's address on the site and its name once downloaded. */
 export const CALCULATOR_FILE = `ctc-calculator-${TAX_YEAR}.xlsx`;
@@ -198,12 +202,6 @@ function note(ws: ExcelJS.Worksheet, range: string, text: string, lines: number)
   ws.getRow(Number(first.replace(/\D/g, ''))).height = lines * 12.5 + 3;
 }
 
-/** Tax and surcharge, before cess, at one income: what marginal relief measures from. */
-const beforeCess = (regime: Regime, income: number) => {
-  const tax = computeIncomeTax(regime, income);
-  return tax.taxAfterRebate + tax.surcharge;
-};
-
 function ratesSheet(wb: ExcelJS.Workbook, states: readonly PtState[]) {
   const ws = wb.addWorksheet('Rates', { properties: { defaultRowHeight: 17 } });
   ws.columns = [3, 43, 16, 24, 16, 24, 4, 38, 20, 16, 16, 4, 38, 20, 16].map((width) => ({
@@ -215,70 +213,9 @@ function ratesSheet(wb: ExcelJS.Workbook, states: readonly PtState[]) {
   heading(ws, 'B1', `Rates for ${SITE.taxYearLabel}`);
   ws.getRow(1).height = 26;
 
-  let row = 3;
-  const slabs = (heading: string, table: readonly Slab[], prefix: string) => {
-    const columns = ['B', 'C', 'D'];
-    title(ws, row, heading, columns);
-    captions(ws, ++row, ['Income above (₹)', 'Tax rate', 'Added to the rate below'], columns);
-    const first = row + 1;
-    table.forEach(({ rate }, i) => {
-      row += 1;
-      const below = table[i - 1];
-      put(ws, `B${row}`, below?.upTo ?? 0, { ...cellBox, align: 'right' });
-      put(ws, `C${row}`, rate, { ...cellBox, align: 'right' }).numFmt = '0%';
-      const step = i === 0 ? f(`C${row}`, rate) : f(`C${row}-C${row - 1}`, rate - below.rate);
-      put(ws, `D${row}`, step, { ...cellBox, align: 'right' }).numFmt = '0%';
-    });
-    name(list('B', first, row), `${prefix}From`);
-    name(list('D', first, row), `${prefix}Step`);
-    row += 2;
-  };
-  slabs('New regime', NEW_REGIME_SLABS, 'New');
-  slabs('Old regime, under 60', OLD_REGIME_SLABS.below60, 'Old');
-
-  // Surcharge, with what is payable at each threshold so that marginal relief can be worked out.
-  const surcharge = ['B', 'C', 'D', 'E', 'F'];
-  title(ws, row, 'Surcharge', surcharge);
-  captions(
-    ws,
-    ++row,
-    [
-      'Income above (₹)',
-      'New regime',
-      'New: tax at this income',
-      'Old regime',
-      'Old: tax at this income',
-    ],
-    surcharge,
-  );
-  const tiers = [0, ...SURCHARGE.old.map((tier) => tier.above)];
-  const first = row + 1;
-  for (const above of tiers) {
-    row += 1;
-    put(ws, `B${row}`, above, { ...cellBox, align: 'right' });
-    for (const [regime, rateColumn, taxColumn, prefix] of [
-      ['new', 'C', 'D', 'New'],
-      ['old', 'E', 'F', 'Old'],
-    ] as const) {
-      const rate = SURCHARGE[regime].findLast((tier) => above >= tier.above)?.rate ?? 0;
-      put(ws, `${rateColumn}${row}`, rate, { ...cellBox, align: 'right' }).numFmt = '0%';
-      const slabTax = `SUMPRODUCT((B${row}>${prefix}From)*(B${row}-${prefix}From)*${prefix}Step)`;
-      const value =
-        above === 0
-          ? 0
-          : f(
-              `MIN(${slabTax}*(1+${rateColumn}${row - 1}),${taxColumn}${row - 1}+B${row}-B${row - 1})`,
-              beforeCess(regime, above),
-            );
-      put(ws, `${taxColumn}${row}`, value, { ...cellBox, align: 'right' });
-    }
-  }
-  name(list('B', first, row), 'SurchargeFrom');
-  name(list('C', first, row), 'NewSurcharge');
-  name(list('D', first, row), 'NewSurchargeTax');
-  name(list('E', first, row), 'OldSurcharge');
-  name(list('F', first, row), 'OldSurchargeTax');
-  row += 2;
+  let row = slabTable(ws, 3, 'New regime', NEW_REGIME_SLABS, 'New');
+  row = slabTable(ws, row, 'Old regime, under 60', OLD_REGIME_SLABS.below60, 'Old');
+  row = surchargeTable(ws, row);
 
   const pair = ['B', 'C'];
   title(ws, row, 'Limits and rates', pair);
@@ -387,17 +324,6 @@ function ratesSheet(wb: ExcelJS.Workbook, states: readonly PtState[]) {
 }
 
 /* Formulas shared by the Workings and Salary list sheets ------------------------------------- */
-
-const slabTax = (regime: 'New' | 'Old', income: string) =>
-  `SUMPRODUCT((${income}>${regime}From)*(${income}-${regime}From)*${regime}Step)`;
-
-/** New regime: nothing up to the limit, and never more than the income above it. */
-const newAfterRebate = (tax: string, income: string) =>
-  `IF(${income}<=NewRebateLimit,${tax}-MIN(${tax},NewRebate),MIN(${tax},${income}-NewRebateLimit))`;
-
-/** Surcharge with marginal relief, then cess. */
-const withSurchargeAndCess = (regime: 'New' | 'Old', tax: string, income: string) =>
-  `MIN(${tax}*(1+LOOKUP(${income},SurchargeFrom,${regime}Surcharge)),LOOKUP(${income},SurchargeFrom,${regime}SurchargeTax)+${income}-LOOKUP(${income},SurchargeFrom))*(1+CessRate)`;
 
 const pfBase = (wages: string) =>
   `PfLow*MIN(${wages},PfCeilingBefore)+PfHigh*MIN(${wages},PfCeilingNow)+PfFull*${wages}`;
@@ -659,7 +585,8 @@ function workingsSheet(wb: ExcelJS.Workbook, input: CalculatorInput, state: PtSt
   step(
     'Other deductions',
     'OtherAllowed',
-    'MIN(HealthLimit,HealthPremium)+MIN(HomeLoanLimit,HomeLoanInterest)+MIN(NpsLimit,OwnNps)',
+    // A cleared cell has to become a number first: MIN would skip it and give the whole limit.
+    'MIN(HealthLimit,HealthPremium+0)+MIN(HomeLoanLimit,HomeLoanInterest+0)+MIN(NpsLimit,OwnNps+0)',
     0,
     'Health insurance, home loan interest and your own extra NPS, each within its limit',
   );
@@ -674,7 +601,7 @@ function workingsSheet(wb: ExcelJS.Workbook, input: CalculatorInput, state: PtSt
   step(
     'Tax after the rebate',
     'OldAfterRebate',
-    'IF(OldIncome<=OldRebateLimit,OldSlabTax-MIN(OldSlabTax,OldRebate),OldSlabTax)',
+    oldAfterRebate('OldSlabTax', 'OldIncome'),
     old.tax.taxAfterRebate,
     'Nothing up to ₹5 lakh',
   );
