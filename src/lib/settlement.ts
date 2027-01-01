@@ -11,6 +11,7 @@
 
 import { formatRupees } from './format';
 import { estimateGratuity, type EmploymentType } from './tax/gratuity';
+import { computeCodeWages } from './tax/labour-code-wages';
 import { EPF, type PfMode } from './tax/provident-fund';
 
 /** What one day is worth: a month's gross or basic pay over 30 or 26 days. */
@@ -74,6 +75,26 @@ export function dayPay(basis: DayBasis, gross: number, basic: number): number {
   return (pay === 'gross' ? gross : basic) / days;
 }
 
+const pfOn = (wages: number, mode: PfMode) =>
+  mode === 'none' ? 0 : mode === 'ceiling' ? Math.min(wages, EPF.wageCeiling) : wages;
+
+/**
+ * Labour Code wages: basic, or half of all pay when that is more. The employer's PF is part of that
+ * pay and is itself worked out on wages, so it is repeated; each pass leaves 6% of the last error.
+ */
+function codeWages(basic: number, gross: number, mode: PfMode): number {
+  let wages = basic;
+  for (let pass = 0; pass < 12; pass++) {
+    wages = computeCodeWages({
+      basicDa: basic,
+      testedAllowances: gross - basic,
+      allowancesAsWages: 0,
+      employerPf: pfOn(wages, mode) * EPF.employerRate,
+    }).wages;
+  }
+  return wages;
+}
+
 /** The tax-free part of leave encashment on leaving: the least of the four limits. */
 export function leaveTaxFree(paid: number, basic: number, days: number, years: number): number {
   const counted = Math.min(days, LEAVE_EXEMPTION.daysPerYear * Math.floor(years));
@@ -87,15 +108,12 @@ export function leaveTaxFree(paid: number, basic: number, days: number, years: n
 
 export function settle(q: SettlementQuery & { gross: number; basic: number }): Settlement {
   const share = q.daysWorked / q.daysInMonth;
-  // Labour Code wages: basic, or half the pay when allowances are more than the other half.
-  const wages = Math.max(q.basic, q.gross / 2);
   const service = q.years + q.months / 12;
 
   const salary = q.gross * share;
   const leave = q.leaveDays * dayPay(q.leaveBasis, q.gross, q.basic);
-  const gratuity = estimateGratuity(wages, service, q.employment);
-  const pfWages = q.pfMode === 'ceiling' ? Math.min(wages * share, EPF.wageCeiling) : wages * share;
-  const pf = q.pfMode === 'none' ? 0 : pfWages * EPF.employeeRate;
+  const gratuity = estimateGratuity(codeWages(q.basic, q.gross, q.pfMode), service, q.employment);
+  const pf = pfOn(codeWages(q.basic * share, salary, q.pfMode), q.pfMode) * EPF.employeeRate;
   const notice = q.noticeDays * dayPay(q.noticeBasis, q.gross, q.basic);
   const deductions = pf + notice + q.otherDeductions;
   const taxFree = leaveTaxFree(leave, q.basic, q.leaveDays, service);
@@ -127,8 +145,8 @@ export function renderSettlement(q: SettlementQuery): string {
   if (basic === null || basic <= 0) return message('Enter your basic pay a month.');
   if (basic > gross) return message('Basic pay cannot be more than gross pay.');
   if (gross > 5_00_00_000) return message('That is beyond what the calculator covers.');
-  if (!(q.daysInMonth >= 28 && q.daysInMonth <= 31)) {
-    return message('A month has 28 to 31 days.');
+  if (!(q.daysInMonth >= 26 && q.daysInMonth <= 31)) {
+    return message('Days in the month go from 26 to 31.');
   }
   if (!(q.daysWorked >= 0 && q.daysWorked <= q.daysInMonth)) {
     return message(`Days to be paid has to be between 0 and ${q.daysInMonth}.`);

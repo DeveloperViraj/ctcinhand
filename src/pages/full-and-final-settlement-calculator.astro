@@ -19,7 +19,7 @@ import {
 
 const START = {
   gross: 60_000,
-  basic: 30_000,
+  basic: 33_000,
   daysWorked: 15,
   daysInMonth: 30,
   leaveDays: 12,
@@ -92,6 +92,7 @@ const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross,
         label="Days in that month"
         value={String(START.daysInMonth)}
         width="3.5rem"
+        hint="Or 30 or 26, if your employer divides by that"
       />
       <NumberField
         id="s-leave"
@@ -184,7 +185,7 @@ const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross,
       <tbody>
         <tr>
           <td>Last salary</td>
-          <td>Gross pay × days to be paid ÷ days in the month</td>
+          <td>Gross pay × days to be paid ÷ days in the month (some employers use 30 or 26)</td>
           <td>Taxed as usual</td>
         </tr>
         <tr>
@@ -205,7 +206,7 @@ const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross,
         <tr>
           <td>Provident fund</td>
           <td>12% of the wages in the last salary; none on leave or gratuity here</td>
-          <td>Not income</td>
+          <td>Still taxed as salary; the old regime allows a deduction</td>
         </tr>
         <tr>
           <td>Notice not served</td>
@@ -216,14 +217,25 @@ const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross,
     </table>
   </div>
 
+  <p>
+    Wages, for PF and gratuity, means Basic and DA, or about half of your gross pay if that is more.
+    That is the <a href="/labour-code-wages">50% rule</a>, and it is why these can come to more than
+    a share of your Basic.
+  </p>
+
   <h2>When it has to be paid</h2>
   <p>
     Under section 17(2) of the Code on Wages, in force since 21 November 2025, the wages due to
     someone who resigns or is removed must be paid <strong>within two working days</strong>. That
     covers your last salary, not everything in the settlement. Gratuity has its own limit of{' '}
-    <strong>30 days</strong>, with interest if the employer is late, and lawyers still disagree on
-    whether leave encashment falls under the two days. The government can also set a different
-    limit, so check your state's rules.
+    <strong>30 days</strong>, with interest if the employer is late.
+  </p>
+  <p>
+    Unused leave depends on your job. If you count as a worker under the Occupational Safety, Health
+    and Working Conditions Code, it is also due <strong>within two working days</strong>. That
+    covers most staff. It leaves out managers, and supervisors paid more than ₹18,000 a month; for
+    those two groups, lawyers still disagree. Governments can also set different limits, so check
+    your state's rules.
   </p>
   <p>
     In practice, ask HR in writing for the statement and the dates before your last day. Returning a
@@ -232,7 +244,8 @@ const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross,
 
   <h2>Leave encashment and its tax</h2>
   <p>
-    Your company's leave policy decides how many days are paid and at what rate. For{' '}
+    Workers have a legal right to be paid for the leave to their credit when they go. Beyond that,
+    your company's leave policy decides how many days are paid and at what rate. For{' '}
     {START.leaveDays} days on a basic pay of {formatRupees(START.basic)} and a gross of{' '}
     {formatRupees(START.gross)}:
   </p>
@@ -323,7 +336,9 @@ const notice = (basis: DayBasis) => formatRupees(30 * dayPay(basis, START.gross,
   </p>
   <p>
     Sources: Code on Wages, 2019, s.17 and s.18; Code on Social Security, 2020, s.53 and s.56;
-    Income-tax Act, 2025, s.19 on leave encashment. The Codes are in force from 21 November 2025.
+    Occupational Safety, Health and Working Conditions Code, 2020, s.32, and the Labour Ministry's
+    FAQs of 16 March 2026; Income-tax Act, 2025, s.19 on leave encashment. The Codes are in force
+    from 21 November 2025.
   </p>
 </DocLayout>
 

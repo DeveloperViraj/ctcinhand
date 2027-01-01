@@ -3,7 +3,7 @@ import { dayPay, leaveTaxFree, renderSettlement, settle, type SettlementQuery } 
 
 const base = {
   gross: 60_000,
-  basic: 30_000,
+  basic: 33_000,
   daysWorked: 15,
   daysInMonth: 30,
   leaveDays: 12,
@@ -22,31 +22,36 @@ describe('full and final settlement', () => {
   it('pays the days worked and the leave, less PF', () => {
     const s = settle(base);
     expect(s.salary).toBe(30_000);
-    expect(s.leave).toBe(12_000);
+    expect(s.leave).toBe(13_200);
     expect(s.gratuity).toBe(0);
-    // Half a month of wages, 15,000, at 12%.
-    expect(s.pf).toBeCloseTo(1_800, 6);
-    expect(s.net).toBeCloseTo(40_200, 6);
+    // Half a month of basic, 16,500, at 12%.
+    expect(s.pf).toBeCloseTo(1_980, 6);
+    expect(s.net).toBeCloseTo(41_220, 6);
   });
 
   it('adds gratuity once it is due, on Labour Code wages', () => {
     const permanent = settle({ ...base, years: 5, months: 7 });
-    expect(permanent.gratuity).toBeCloseTo((30_000 * 15 * 6) / 26, 6);
-    // Basic below half the pay counts as half.
-    expect(settle({ ...base, basic: 20_000, years: 5, months: 0 }).gratuity).toBeCloseTo(
-      (30_000 * 15 * 5) / 26,
-      6,
-    );
+    expect(permanent.gratuity).toBeCloseTo((33_000 * 15 * 6) / 26, 6);
     expect(settle({ ...base, years: 1, months: 0, employment: 'fixed-term' }).gratuity).toBeCloseTo(
-      (30_000 * 15) / 26,
+      (33_000 * 15) / 26,
       6,
     );
+  });
+
+  it('counts half of all pay as wages when basic is less, with the employer PF in it', () => {
+    const low = { ...base, basic: 20_000, years: 10, months: 0 };
+    // (60,000 + 12% of 25,000) / 2
+    expect(settle(low).gratuity).toBeCloseTo((31_500 * 15 * 10) / 26, 4);
+    expect(settle({ ...low, pfMode: 'none' }).gratuity).toBeCloseTo((30_000 * 15 * 10) / 26, 4);
+    // Half a month of 60,000 is under the ceiling: 30,000 / 1.88.
+    expect(settle(low).pf).toBeCloseTo((30_000 / 1.88) * 0.12, 4);
   });
 
   it('stops PF at the ceiling unless it is paid on full wages', () => {
     const high = { ...base, gross: 2_00_000, basic: 1_00_000, daysWorked: 30 };
     expect(settle(high).pf).toBe(3_000);
-    expect(settle({ ...high, pfMode: 'actual' }).pf).toBe(12_000);
+    // Basic is half of the gross, so wages are half of the gross with the employer's PF in it.
+    expect(settle({ ...high, pfMode: 'actual' }).pf).toBeCloseTo((2_00_000 / 1.88) * 0.12, 4);
     expect(settle({ ...high, pfMode: 'none' }).pf).toBe(0);
   });
 
@@ -71,7 +76,8 @@ describe('full and final settlement', () => {
 
   it('counts everything else as income for the year', () => {
     const s = settle({ ...base, leaveBasis: 'gross30', otherDues: 10_000 });
-    expect(s.taxable).toBe(30_000 + 12_000 + 10_000);
+    // 12 days at 2,000, of which 12 at 1,100 are free of tax.
+    expect(s.taxable).toBeCloseTo(30_000 + 10_800 + 10_000, 6);
   });
 
   it('shows what is owed when the notice is more than the dues', () => {
@@ -86,7 +92,7 @@ describe('full and final settlement', () => {
       [{ gross: null }, 'gross pay'],
       [{ basic: null }, 'basic pay'],
       [{ basic: 70_000 }, 'cannot be more'],
-      [{ daysInMonth: 0 }, '28 to 31'],
+      [{ daysInMonth: 0 }, '26 to 31'],
       [{ daysWorked: 31 }, 'between 0 and 30'],
       [{ daysWorked: NaN }, 'between 0 and 30'],
       [{ months: 12 }, '0 to 11'],
