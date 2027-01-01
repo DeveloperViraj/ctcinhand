@@ -61,4 +61,11 @@ export const MORE_TOOLS: Tool[] = [
     icon: 'lucide:receipt-indian-rupee',
     isNew: true,
   },
+  {
+    href: '/income-tax-calculator-excel',
+    label: 'Income tax in Excel',
+    text: 'Both regimes side by side, and the tax left until March',
+    icon: 'lucide:landmark',
+    isNew: true,
+  },
 ];

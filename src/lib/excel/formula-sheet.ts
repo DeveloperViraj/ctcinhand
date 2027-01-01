@@ -13,7 +13,14 @@ import { ESI } from '../tax/esi';
 import { GRATUITY } from '../tax/gratuity';
 import { computeProfessionalTax } from '../tax/professional-tax';
 import { EPF } from '../tax/provident-fund';
-import { CESS_RATE, NEW_REGIME_SLABS, REBATE, STANDARD_DEDUCTION } from '../tax/rates';
+import {
+  CESS_RATE,
+  NEW_REGIME_SLABS,
+  OLD_REGIME_SLABS,
+  REBATE,
+  STANDARD_DEDUCTION,
+  type Slab,
+} from '../tax/rates';
 import { evaluator } from './evaluate';
 
 export interface FormulaRow {
@@ -27,14 +34,15 @@ export interface FormulaRow {
 const percent = (rate: number) => `${Math.round(rate * 1000) / 10}%`;
 
 /** Each slab adds its extra rate to all income above it: "MAX(0,B10-400000)*5%+...". */
-function slabFormula(cell: string): string {
-  return NEW_REGIME_SLABS.slice(1)
-    .map(
-      ({ rate }, i) =>
-        `MAX(0,${cell}-${NEW_REGIME_SLABS[i].upTo})*${percent(rate - NEW_REGIME_SLABS[i].rate)}`,
-    )
+function slabFormula(cell: string, slabs: readonly Slab[] = NEW_REGIME_SLABS): string {
+  return slabs
+    .slice(1)
+    .map(({ rate }, i) => `MAX(0,${cell}-${slabs[i].upTo})*${percent(rate - slabs[i].rate)}`)
     .join('+');
 }
+/** New regime: nothing up to the limit, then never more than the income above it; plus cess. */
+const newTaxFormula = (tax: string, income: string) =>
+  `=IF(${income}<=${REBATE.new.incomeLimit},0,MIN(${tax},${income}-${REBATE.new.incomeLimit}))*${percent(1 + CESS_RATE)}`;
 
 /** Karnataka's yearly amount, which is also the most any state may charge. */
 const PROFESSIONAL_TAX = computeProfessionalTax(DEFAULT_INPUT.stateCode, {
@@ -57,10 +65,7 @@ const ENTRIES = (ctc: number): readonly (readonly [label: string, entry: string]
   ['Professional tax', String(PROFESSIONAL_TAX)],
   ['Taxable income, new regime', `=MAX(0,B7-${STANDARD_DEDUCTION.new})`],
   ['Tax by slabs', `=${slabFormula('B10')}`],
-  [
-    'Income tax with rebate and cess',
-    `=IF(B10<=${REBATE.new.incomeLimit},0,MIN(B11,B10-${REBATE.new.incomeLimit}))*${percent(1 + CESS_RATE)}`,
-  ],
+  ['Income tax with rebate and cess', newTaxFormula('B11', 'B10')],
   ['In-hand salary a year', '=B7-B8-B9-B12'],
   ['In-hand salary a month', '=B13/12'],
 ];
@@ -105,6 +110,24 @@ export const slipFormulaRows = () =>
     ['ESI', `=IF(B1<=${ESI.wageCeiling},ROUNDUP(ROUND(B8*${ESI.employeeRate * 100}%,2),0),0)`],
     ['Total deductions', '=B6+B7+B12+B13'],
     ['Net pay', '=B11-B14'],
+  ]);
+
+/**
+ * A year's income tax in both regimes, shown on /income-tax-calculator-excel: for a resident under
+ * 60 with a taxable income up to Rs 50 lakh, above which there is a surcharge.
+ */
+export const taxFormulaRows = (gross = 14_50_000, deductions = 3_74_800) =>
+  workOut([
+    ['Gross salary and other income', String(gross)],
+    ['Old-regime deductions', String(deductions)],
+    ['Taxable income, new regime', `=MAX(0,B1-${STANDARD_DEDUCTION.new})`],
+    ['Tax by slabs, new regime', `=${slabFormula('B3')}`],
+    ['Income tax, new regime', newTaxFormula('B4', 'B3')],
+    ['Taxable income, old regime', `=MAX(0,B1-${STANDARD_DEDUCTION.old}-B2)`],
+    ['Tax by slabs, old regime', `=${slabFormula('B6', OLD_REGIME_SLABS.below60)}`],
+    ['Income tax, old regime', `=IF(B6<=${REBATE.old.incomeLimit},0,B7)*${percent(1 + CESS_RATE)}`],
+    ['Lower of the two', '=MIN(B5,B8)'],
+    ['A month', '=B9/12'],
   ]);
 
 /** The rows as spreadsheets paste them: a tab between columns, a line per row. */

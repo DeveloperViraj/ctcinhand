@@ -37,6 +37,10 @@ export function allOgCards(): OgCard[] {
       title: 'Salary hike calculator: what your raise adds in hand',
     },
     {
+      slug: 'income-tax-calculator-excel',
+      title: 'Income tax calculator in Excel: both regimes, line by line',
+    },
+    {
       slug: 'salary-slip-format-excel',
       title: 'Salary slip format in Excel, with the formulas filled in',
     },

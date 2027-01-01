@@ -1,0 +1,278 @@
+---
+/**
+ * The downloadable income tax calculator, with a short set of formulas to paste into a blank sheet.
+ * The comparison is read out of the workbook itself and the slabs come from the rates, so neither
+ * can drift from what people download.
+ */
+import { Icon } from 'astro-icon/components';
+import FormulaTable from '../components/FormulaTable.astro';
+import DocLayout from '../layouts/DocLayout.astro';
+import { SITE } from '../config/site';
+import { evaluator } from '../lib/excel/evaluate';
+import { taxFormulaRows } from '../lib/excel/formula-sheet';
+import {
+  buildIncomeTaxWorkbook,
+  FIRST_LINE,
+  INCOME_TAX_FIELDS,
+  INCOME_TAX_FILE,
+  LEFT_ROW,
+  LINES,
+  TAX_ROW,
+} from '../lib/excel/income-tax-workbook';
+import { formatRupees } from '../lib/format';
+import { NEW_REGIME_SLABS, OLD_REGIME_SLABS, REBATE, STANDARD_DEDUCTION } from '../lib/tax/rates';
+
+const read = evaluator(buildIncomeTaxWorkbook());
+const cell = (ref: string) => {
+  const value = read('Income tax', ref);
+  return typeof value === 'number' ? formatRupees(value) : String(value ?? '');
+};
+const line = (row: number, strong = false) => ({
+  label: String(read('Income tax', `E${row}`)),
+  fresh: cell(`F${row}`),
+  old: cell(`G${row}`),
+  strong,
+});
+/** Every line that has a figure in the example, then what is left until March. */
+const lines = [
+  ...LINES.map(({ strong }, i) => line(FIRST_LINE + i, strong)),
+  line(LEFT_ROW),
+  line(LEFT_ROW + 1),
+].filter(({ fresh, old }) => ![fresh, old].every((x) => x === '–' || x === formatRupees(0)));
+
+const typed = (name: string) =>
+  INCOME_TAX_FIELDS.find((field) => field.name === name)!.value as number;
+const saved =
+  (read('Income tax', `G${TAX_ROW}`) as number) - (read('Income tax', `F${TAX_ROW}`) as number);
+
+const percent = (rate: number) => `${Math.round(rate * 100)}%`;
+const slabs = NEW_REGIME_SLABS.map(({ upTo, rate }, i) => ({
+  income:
+    i === 0
+      ? `Up to ${formatRupees(upTo)}`
+      : upTo === Infinity
+        ? `Above ${formatRupees(NEW_REGIME_SLABS[i - 1].upTo)}`
+        : `${formatRupees(NEW_REGIME_SLABS[i - 1].upTo)} to ${formatRupees(upTo)}`,
+  rate: rate === 0 ? 'No tax' : percent(rate),
+}));
+
+const rows = taxFormulaRows();
+const file = `/${INCOME_TAX_FILE}`;
+---
+
+<DocLayout
+  title={`Income tax calculator in Excel for ${SITE.shortYearLabel}: free download`}
+  description={`A free Excel sheet that works out income tax on salary for ${SITE.shortYearLabel} (AY 2027-28) in the new and old regimes, with the tax left to deduct until March. Open formulas, no macros.`}
+  updated="2027-01-01"
+  ogImage="income-tax-calculator-excel"
+  about={['Income tax calculator', 'Income tax formula in Excel', 'New vs old tax regime']}
+  deva="टैक्स"
+>
+  <div class="not-prose flex flex-wrap items-center gap-x-5 gap-y-3">
+    <a href={file} download={INCOME_TAX_FILE} class="btn btn-primary btn-lg">
+      <Icon name="lucide:download" class="size-5" aria-hidden="true" />
+      Download the Excel file
+    </a>
+    <p class="text-sm text-ink-3">.xlsx, {SITE.shortYearLabel} rates, prints on one page</p>
+  </div>
+  <p>
+    Type your salary for the year. The sheet works out the tax in both regimes line by line, shows
+    which one is lower, and tells you how much is left to come out of each salary until March. It is
+    for private and government employees and for pensioners, at any age.
+  </p>
+
+  <h2>New and old regime, side by side</h2>
+  <p>
+    This is the example in the file: {formatRupees(typed('GrossSalary'))} a year with Basic at half,
+    a rent of {formatRupees(typed('RentPaid') / 12)} a month, and{' '}
+    {formatRupees(typed('OwnPf') + typed('Investments'))} in PF and other 80C investments. Here the
+    new regime costs {formatRupees(saved)} less.
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">For the year</th>
+          <th scope="col">New regime</th>
+          <th scope="col">Old regime</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((r) => (
+          <tr class:list={[r.strong && 'font-semibold text-ink']}>
+            <td>{r.label}</td>
+            <td>{r.fresh}</td>
+            <td>{r.old}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The second sheet shows how much of your income falls in each slab and the tax on it. The third
+    holds the rates, so you can see where every figure comes from.
+  </p>
+
+  <h2>How to use it</h2>
+  <ol>
+    <li>
+      Open the file. If Excel shows a yellow Protected View bar, press{' '}
+      <strong>Enable Editing</strong>.
+    </li>
+    <li>
+      Type the gross salary for April to March: what your payslips show before deductions, with any
+      bonus, plus what you expect until March. Leave the employer's PF out.
+    </li>
+    <li>
+      Type how much of it is Basic + DA and how much is HRA. If your employer pays into your NPS,
+      count that in the gross salary and type it on its own line too. It is taxed as salary first
+      and then deducted.
+    </li>
+    <li>Fill in the old-regime cells if you have rent, investments or a home loan to claim.</li>
+    <li>
+      Type the income tax already deducted this year, which the latest payslip usually shows, and
+      how many salaries are left.
+    </li>
+  </ol>
+  <p>
+    The limits are built in, so type what you really paid. Only “Other deductions” has none: there,
+    type just the amount the law lets you claim. In Google Sheets, open a blank sheet, choose File,
+    then Import, and upload the file.
+  </p>
+
+  <h2>How much tax will be cut until March</h2>
+  <p>
+    Your employer estimates the tax on the whole year's salary and spreads it over the months, under
+    section 392 of the Income-tax Act, 2025. If a bonus came late, or your investment proofs were
+    not accepted, the last few salaries carry the difference.
+  </p>
+  <p>
+    In the example, {formatRupees(typed('TaxPaid'))} was deducted by December. The new regime's tax
+    for the year is {cell(`F${TAX_ROW}`)}, so {cell(`F${LEFT_ROW}`)} is left, or{' '}
+    {cell(`F${LEFT_ROW + 1}`)} from each of the {typed('MonthsLeft')} salaries until March. If more
+    was deducted than the tax comes to, you get the rest back after filing your return.
+  </p>
+  <p>
+    This counts your interest and other income too. Your employer deducts tax on that part only if
+    you declare it. Otherwise you pay it yourself, by the time you file. Tax a bank already took
+    from your interest goes into the “deducted so far” cell.
+  </p>
+  <p>
+    You can also pick the other regime when you file. The old regime needs a return filed by the due
+    date, 31 July 2027 unless it is extended, because a late return is taxed in the new one. The{' '}
+    <a href="/old-vs-new-tax-regime">old or new regime guide</a> shows when each one pays.
+  </p>
+
+  <h2>Income tax formula in Excel</h2>
+  <p>
+    To build your own, press the button, click cell A1 of a blank sheet and paste. These use the
+    same example. Type your gross salary plus other income in B1, and in B2 your old-regime
+    deductions after their limits, without the standard deduction. If your employer pays into your
+    NPS, leave the part you can deduct out of B1.
+  </p>
+  <FormulaTable rows={rows} />
+  <p>
+    In the slab formulas, each part adds the extra rate of one slab to all the income above it. That
+    avoids a long chain of IFs. The next row applies the rebate, which makes the tax zero up to a
+    taxable income of {formatRupees(REBATE.new.incomeLimit)} in the new regime, and{' '}
+    <a href="/marginal-relief">marginal relief</a> just above it. These rows are for people under 60
+    with a taxable income up to ₹50 lakh. The download also handles other ages and the surcharge.
+  </p>
+
+  <h2>Income tax slabs for {SITE.shortYearLabel}</h2>
+  <p>
+    The law now calls this Tax Year 2026-27. Under the earlier naming it is Assessment Year 2027-28.
+    These are the new regime's slabs, the same at every age:
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Taxable income</th>
+          <th scope="col">Rate</th>
+        </tr>
+      </thead>
+      <tbody>
+        {slabs.map((s) => (
+          <tr>
+            <td>{s.income}</td>
+            <td>{s.rate}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    In the old regime there is no tax up to {formatRupees(OLD_REGIME_SLABS.below60[0].upTo)}, or{' '}
+    {formatRupees(OLD_REGIME_SLABS.senior[0].upTo)} from age 60 and{' '}
+    {formatRupees(OLD_REGIME_SLABS.superSenior[0].upTo)} from 80. Above that it is 5% up to ₹5 lakh,
+    20% up to ₹10 lakh and 30% beyond. Salaried people first take off a standard deduction of{' '}
+    {formatRupees(STANDARD_DEDUCTION.new)} in the new regime or{' '}
+    {formatRupees(STANDARD_DEDUCTION.old)} in the old one.
+  </p>
+
+  <h2>What it leaves out</h2>
+  <ul>
+    <li>Capital gains, lottery winnings and other income with its own tax rate.</li>
+    <li>Business or freelance income, a house given on rent, and family pension.</li>
+    <li>
+      Gratuity, leave encashment, commuted pension or VRS pay. Leave the tax-free part out of the
+      gross salary.
+    </li>
+    <li>People who are not residents for tax.</li>
+    <li>
+      Employer PF, NPS and superannuation above ₹7.5 lakh a year together, and relief on salary
+      arrears.
+    </li>
+    <li>
+      HRA when your rent or pay changed during the year. The sheet uses yearly totals, while the{' '}
+      <a href="/hra-exemption">HRA rule</a> looks at each period, so the exact figure can be a
+      little different.
+    </li>
+  </ul>
+
+  <h2>Questions</h2>
+  <h3>Does it work for government employees?</h3>
+  <p>
+    Yes. Pick “Government” if you work for the Central or a State Government. The employer's NPS
+    contribution is then deducted up to 14% of Basic + DA in both regimes. PSU and bank staff pick
+    the other choice, because the old regime allows them 10%. Put GPF or your own NPS contribution
+    in the 80C cell. If 80C is already full, up to ₹50,000 of your own NPS can go in the extra NPS
+    cell instead.
+  </p>
+  <h3>Can pensioners and senior citizens use it?</h3>
+  <p>
+    Yes. Type the pension from your former employer as the gross salary, and pick the age you reach
+    by 31 March 2027. Age changes the old regime's slabs and the health insurance limit. Deposit
+    interest goes under “Interest and other income”, and so does an annuity you bought yourself,
+    from LIC or NPS. In the old regime, up to ₹50,000 of it is deductible from age 60 (80TTB, now
+    section 153), and that part goes under “Other deductions”. Below 60 it is up to ₹10,000 of
+    savings account interest (80TTA).
+  </p>
+  <h3>Why is the income tax portal a few rupees different?</h3>
+  <p>
+    The department rounds the taxable income and the tax to the nearest ₹10. The sheet keeps the
+    exact amounts.
+  </p>
+  <h3>Will Budget 2027 change these rates?</h3>
+  <p>
+    New slabs in a Budget normally start from the next April. This file is for income up to 31 March
+    2027, and we will make a new one for the next year.
+  </p>
+  <h3>I only have my CTC. What do I type?</h3>
+  <p>
+    Start with the <a href="/ctc-calculator-excel">CTC calculator in Excel</a> or the{' '}
+    <a href="/">online calculator</a>. Both turn a CTC into gross salary, Basic, HRA and PF. To make
+    payslips, use the <a href="/salary-slip-format-excel">salary slip format</a>.
+  </p>
+  <p>
+    <a href={file} download={INCOME_TAX_FILE}>
+      Download the income tax calculator for Excel
+    </a>
+    . It is free to use, change and share. It is an estimate to plan with, not tax advice.
+  </p>
+  <p>
+    Sources: Income-tax Act, 2025, sections 19, 22, 123 to 126, 153, 156, 202 and 392; Finance Act
+    2026, First Schedule. <a href="/how-it-works">Full method</a>.
+  </p>
+</DocLayout>

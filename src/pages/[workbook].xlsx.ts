@@ -2,11 +2,13 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
 import type { Workbook } from 'exceljs';
 import { buildCalculatorWorkbook, CALCULATOR_FILE } from '../lib/excel/calculator-workbook';
+import { buildIncomeTaxWorkbook, INCOME_TAX_FILE } from '../lib/excel/income-tax-workbook';
 import { buildSalarySlipWorkbook, SLIP_FILE } from '../lib/excel/salary-slip-workbook';
 
 const BUILDERS: Record<string, () => Workbook> = {
   [CALCULATOR_FILE]: buildCalculatorWorkbook,
   [SLIP_FILE]: buildSalarySlipWorkbook,
+  [INCOME_TAX_FILE]: buildIncomeTaxWorkbook,
 };
 
 export const getStaticPaths = (() =>
